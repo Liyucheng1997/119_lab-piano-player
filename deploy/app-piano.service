@@ -1,0 +1,22 @@
+# 安装到 /etc/systemd/system/app-piano.service
+[Unit]
+Description=app-piano (金色大厅)
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/apps/piano
+EnvironmentFile=/opt/apps/piano/.env
+ExecStart=/usr/bin/node --no-warnings server.js
+Restart=always
+RestartSec=3
+MemoryMax=300M
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/apps/piano/data /opt/apps/piano/backups
+
+[Install]
+WantedBy=multi-user.target

@@ -596,22 +596,31 @@ export function createHall({ renderer }) {
     fill: lights.fill.intensity,
   };
   let houseLevel = 1, houseTarget = 1;
+  let focusLevel = 0; // 沉浸模式:0 = 舞台光照常 1 = 大厅光收暗,让位给琴前灯
+  let dirty = false;
 
   // 演奏时观众席灯光渐暗、舞台光增强
   function setHouseLights(level) {
     houseTarget = level;
   }
+  function setFocus(level) {
+    if (Math.abs(level - focusLevel) < 0.001 && level !== 0 && level !== 1) return;
+    dirty = dirty || level !== focusLevel;
+    focusLevel = level;
+  }
 
   function update(dt, t) {
-    if (houseLevel !== houseTarget) {
+    if (houseLevel !== houseTarget || dirty) {
+      dirty = false;
       houseLevel += (houseTarget - houseLevel) * Math.min(1, dt * 1.6);
       if (Math.abs(houseTarget - houseLevel) < 0.002) houseLevel = houseTarget;
       lights.hemi.intensity = base.hemi * (0.35 + 0.65 * houseLevel);
       lights.chandeliers.forEach((l, i) => (l.intensity = base.chand[i] * (0.3 + 0.7 * houseLevel)));
-      lights.key.intensity = base.key * (1.35 - 0.35 * houseLevel);
-      lights.rim.intensity = base.rim * (1.25 - 0.25 * houseLevel);
+      lights.key.intensity = base.key * (1.35 - 0.35 * houseLevel) * (1 - 0.72 * focusLevel);
+      lights.rim.intensity = base.rim * (1.25 - 0.25 * houseLevel) * (1 - 0.4 * focusLevel);
+      lights.fill.intensity = base.fill * (1 - 0.5 * focusLevel);
     }
   }
 
-  return { root, lights, update, setHouseLights, chandelierGroup };
+  return { root, lights, update, setHouseLights, setFocus, chandelierGroup };
 }

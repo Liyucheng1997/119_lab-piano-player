@@ -1,13 +1,76 @@
-# 🎵 乐器演奏 · 乐谱播放器(钢琴 + 吉他)
+# 金色大厅
 
-在 Three.js 还原的维也纳金色大厅里,让一台 88 键音乐会三角钢琴和一把古典吉他自动演奏:琴键、琴弦与声音逐音联动,纸质乐谱放上谱架即开演。在线体验:https://liyucheng1997.github.io/119_lab-piano-player/
+写下今天的心情，Claude 为你写一首钢琴曲，由一双手坐在维也纳金色大厅的三角钢琴前弹给你听。
 
-首页选择乐器后进入对应播放器:
+在线体验：https://piano.liyucheng.me（有账号，记录跟着账号走）
 
-- **🎹 钢琴**:上传钢琴谱图片 →(Audiveris OMR 识别)→ 虚拟钢琴自动演奏 + 实时按键高亮。
-- **🎸 吉他**:加载 Guitar Pro 吉他谱(`.gp3` / `.gp4` / `.gp5` / `.gpx` / `.gp`),alphaTab 渲染六线谱并用内置合成器演奏。
+静态版：https://liyucheng1997.github.io/119_lab-piano-player/（没有账号，记录存在浏览器里）
 
-## 当前进度
+## 怎么玩
+
+- **写一首**：进门就是琴前，谱架上放着一张空白谱纸。写下心情、一件事，或一句没说出口的话，Claude Opus 5.6 把它写成一首原创钢琴独奏曲，附上写给你的话、节目单和逐段赏析。写作时墨点会在纸上一点点长出来。
+- **我的曲子**：写好的曲子自动保存在本机浏览器里，封面是曲子自己的墨点谱；可以重听、「改一改」（按你的想法重写成新的一首）、导出 MusicXML、删除。
+- **边听边赏**：示范曲自带赏析；其他任何乐谱点「请 Claude 讲讲这首」，读完整份谱后写出随段落切换的讲解，存在本机，不重复花钱。
+- **乐谱柜**：69 首钢琴名曲、502 首流行旋律、入门小曲，也可以上传 `.musicxml` / `.mxl`。
+- **自己弹**：点 3D 琴键或用电脑键盘弹，演奏者的手会跟过去按。
+
+播放时：空格暂停，点谱纸上的音符从那里开始，点进度条跳转，Esc 回到谱纸。镜头按钮轮换五个机位；鼠标静止 3.5 秒，界面全部退场，只留赏析。
+
+## Claude 密钥
+
+作曲和赏析从浏览器直接调用 Claude API（官方 `@anthropic-ai/sdk`，经 CDN 加载），没有中间服务器，所以 GitHub Pages 上也能用。密钥由使用者自己在页面右上角填写，只存在本机浏览器里。API 按用量计费，与 claude.ai 会员无关，每次生成后节目单上会显示这次的花费。建议在 [Claude Console](https://platform.claude.com/settings/keys) 给密钥设消费上限。Claude Opus 5.6 要求 30 天的数据保留。
+
+## 账号与部署
+
+设置了 `PUBLIC_URL` 时启用账号系统：游客可以听内置曲目（含 Claude 的三首示范）、自己弹；作曲、赏析、上传乐谱需要登录，并用自己的 Claude 密钥。曲子和赏析存进服务器的 SQLite，换台设备登录也在；密钥从不发给服务器。账号之间互相看不到对方的记录。
+
+推送到 `main` 后，GitHub Actions 自动跑测试并更新服务器（`.github/workflows/deploy.yml`）；升级前自动备份数据库，新版起不来会自动退回旧版。
+
+```bash
+bash deploy/push.sh                              # 不经过 GitHub，直接从本机部署（应急用）
+
+# 以下在服务器 /opt/apps/piano 里运行，先 export DATA_DIR=/opt/apps/piano/data
+node server/admin.js list                        # 列出账号
+node server/admin.js reset 名字                  # 忘记密码：生成临时密码
+node server/admin.js delete 名字                 # 删除账号和全部记录
+```
+
+服务是 `app-piano`（127.0.0.1:4108），数据在 `data/piano.db`，每天自动备份到 `backups/`，留 14 份。想停止注册，在 `/opt/apps/piano/.env` 加一行 `REGISTRATION=closed` 再重启服务。
+
+## 运行
+
+```bash
+node server.js   # http://localhost:5173，本机使用没有账号，记录存在浏览器里
+node --test      # 测试
+```
+
+运行时零依赖，只需 Node 22.13 以上。three.js、Tone.js、OSMD、Claude SDK、钢琴音色和手部模型走 CDN，需联网。
+
+## 代码结构
+
+```
+public/
+  index.html, salon.css, app.js   # 界面与流程：谱纸 / 演奏 / 自己弹
+  player.js                       # 音色、调度、强弱、踏板
+  paper-score.js                  # 排版后把每行谱和光标时间交给 3D 谱纸
+  score-writer.js                 # 小型记谱语言 → MusicXML（原创曲与 AI 作曲共用）
+  sketch.js, records.js, zh.js    # 墨点谱、我的记录（浏览器或账号）、中文标点
+  ai/claude.js                    # 密钥、SDK、错误说明
+  ai/compose.js                   # 作曲：提示词、逐小节校验、请模型改错、就地修补
+  ai/guide.js                     # 赏析：整份乐谱转文字、提示词、校正
+  musicxml-worker.js              # 解析 .mxl / MusicXML：速度表、强弱、踏板、调号、和弦
+  hall/                           # 3D：大厅、钢琴、谱纸、双手、指法、机位、漆面倒影
+  originals/                      # 三首示范曲，由 tools/generate_originals.js 从 tools/originals/ 生成
+  guitar.html, guitar.js, guitar3d/  # 古典吉他厅
+server.js, server/                # 静态文件与安全策略、账号、记录接口、站长工具
+deploy/                           # nginx、systemd、部署脚本
+```
+
+**双手**：以 WebXR 通用手模（`@webxr-input-profiles/assets`，MIT）为骨架，在浏览器里细分并雕出骨节、筋腱、静脉和指甲。`fingering.js` 用集束搜索给每个音选手指，`pianist-hands.js` 用逐指 IK 让指腹落在琴键上。姿态是演奏时间的函数，暂停、跳转、变速都不会错位。
+
+**AI 作曲**：模型用记谱语言逐小节写双手；本地校验每一行的时值、音高和音域，错得多就把错处列出来请它改，剩下的零星问题就地修补，保证交出来的谱子一定能排版、能弹。
+
+## 吉他厅
 
 **吉他谱图片 AI 识谱(可选功能,按需使用)**
 - 吉他页「📷 图片识谱(AI)」:上传吉他谱照片(JPG/PNG,可多选,多页谱按文件名 1、2 数字排序合并为一首)
@@ -36,80 +99,7 @@
 - 自由弹奏:点 3D 琴弦拨弦(指板上点哪品弹哪品,音孔附近按当前和弦)、按住拖过琴弦扫弦;和弦面板 + 键盘(1~9 选和弦、A~H 拨弦、空格扫弦、J 回扫)
 - 仍可上传 Guitar Pro / MusicXML、导出 .gp;图片 AI 识谱入口只在本地服务器下显示
 
-**钢琴 · 维也纳金色大厅 3D 音乐会(1.4)**
-- 钢琴页整体升级为 Three.js 实时 3D 场景(全部程序化建模,无外部模型/贴图):
-  - 金色大厅:鞋盒形大厅、舞台与合唱阶梯、金色管风琴、两侧及后部楼座与栏杆、女像柱、拱门/壁龛/高窗、天顶油画藻井、11 盏水晶吊灯、近千把红丝绒座椅
-  - 九尺音乐会三角钢琴:S 形琴身侧板、铸铁金色骨架、230 根琴弦(低音铜缠弦交叉排布)、弦轴、琴码、制音器、撑开的大盖与顶杆、谱架、车削琴腿与黄铜脚轮、踏板琴箱与三个踏板、琴凳
-  - **88 键逐键建模(A0–C8)**,每个键都有独立支点:演奏到哪个音,哪个键下沉、微微发光、对应制音器抬起;同音反复会看到琴键"再敲一次"
-- 声音与琴键一一对应:同一个音频时钟同时触发采样与琴键动画;Salamander 采样覆盖 88 键,加金色大厅混响(可关)、和弦内突出旋律最高音的力度处理
-- 纸质乐谱:
-  - 「乐谱柜」抽屉里每份乐谱都是一张旧纸乐谱卡片,点击即"放上谱架"并自动演奏
-  - 3D 谱架上是一本摊开的乐谱:用隐藏的 OSMD 按印刷页宽重新排版,左右两页旧纸,金色光标跟随演奏,翻到下一跨页时有翻页动画
-  - 下方的五线谱区也改为纸张质感
-- 机位:观众席 / 舞台近景 / 演奏者视角 / 谱架特写 / 琴键特写 / 琴腹·制音器 / 楼座俯瞰,可拖动环绕、滚轮缩放、可开"镜头漫游";演奏时观众席灯光渐暗、控制条静止 3 秒自动隐藏
-- 自由演奏:点击 3D 琴键(可拖动滑奏)或电脑键盘(Z~/ 与 Q~] 两排、←→ 移八度、按住空格 = 延音踏板,3D 踏板同步踩下)
-- OSMD 无法排版的个别乐谱现在仍可纯音频演奏;WebGL 不可用时自动回退到原 2D 键盘
-- 代码:`public/hall/`(`main.js` 渲染与交互、`hall-scene.js` 大厅、`grand-piano.js` 钢琴、`score-paper.js` 谱架纸张、`textures.js` 程序化贴图),样式 `public/concert.css`
-
-**钢琴前端播放器(已完成)**
-- 加载 MusicXML(内置 5 首经典样例,或上传 `.musicxml` / `.xml` / `.mxl`,`.mxl` 自动解压)
-- 已嵌入 OpenEWLD 示例曲库(502 首 `.mxl`),可在网页里搜索并直接加载
-- 已嵌入 MuseTrainer 曲库(69 首 `.mxl`)
-- 乐谱选择改为两级:先选择系列,再在该系列里搜索和选择曲目
-- 鼠标点击/拖动键盘自由演奏
-- OpenSheetMusicDisplay 渲染五线谱
-- Tone.js + Salamander 真实钢琴音色自动演奏
-- SVG 钢琴键盘随演奏实时高亮按键
-- 敲键时键上方漂浮音名(如 E2),可一键开关
-- 五线谱光标实时跟随当前音符(随音频时钟自校正)
-- 乐谱滚动对照:按当前演奏系统自适应视窗高度,适配双手谱和多谱表/歌词谱
-- 点击乐谱任一音符,从该处开始演奏
-- 播放 / 暂停 / 停止、速度调节(40%~160%)、进度条
-- 多谱表乐谱自适应视窗:按当前演奏系统聚焦滚动,超高系统会自动缩放,并支持手动谱面缩放(45%~120%)
-- 大谱优化:解压与音符解析在 Web Worker 执行;超过 48 小节时先渲染预览，完整 SVG 排版按需触发，避免页面加载时卡死
-
-**下一步:接入 Audiveris(图片识别)** — 见下方。
-
-## 运行
-
-```bash
-node server.js
-# 打开 http://localhost:5173
-```
-
-运行时零依赖,只需 Node。第三方库(Tone.js / OSMD / alphaTab)、钢琴音色和吉他 SoundFont 走 CDN,需联网。(`@coderline/alphatab` 仅作为 devDependency 用于生成吉他示例谱。)
-
-## 目录结构
-
-```
-public/
-  index.html           # 首页:选择乐器(钢琴 / 吉他)
-  piano.html           # 钢琴播放器页面
-  guitar.html          # 吉他播放器页面
-  style.css            # 样式(共用)
-  piano.js             # SVG 钢琴键盘(按 MIDI number 高亮)
-  musicxml-parser.js   # MusicXML → 音符序列(start/duration/midi)
-  app.js               # 钢琴:OSMD 渲染 + Tone.js 调度 + 高亮主逻辑
-  guitar.js            # 吉他:alphaTab 加载/渲染/播放主逻辑
-  samples/twinkle.musicxml
-  samples/*.gp          # 吉他示例谱(Guitar Pro 格式)
-  openewld/             # OpenEWLD 静态示例曲库 + manifest.json + OpenEWLD.db
-  musetrainer/          # MuseTrainer 静态示例曲库 + manifest.json
-server.js              # 静态服务器 + /api/recognize-guitar 图片识谱接口
-tools/guitar_tab_recognizer.js # 调 claude CLI 读图→alphaTex,校验+重试
-data/guitar-ocr-cache/  # 识谱结果缓存(按图片哈希,gitignore)
-tools/import_openewld.py # 从本地 OpenEWLD 仓库重新生成 public/openewld
-tools/import_musetrainer.py # 从本地 MuseTrainer 仓库重新生成 public/musetrainer
-tools/generate_guitar_samples.js # alphaTex → .gp 吉他示例谱(node 运行,需 npm install)
-```
-
-## 示例曲库
-
-当前页面有三个系列:
-
-- 示例系列:项目自带 5 首短曲
-- OpenEWLD:从本地 OpenEWLD 导入 502 首
-- MuseTrainer:从 `git@github.com:musetrainer/library.git` 克隆并导入 69 首
+## 曲库
 
 当前已从以下本地库导入外部曲库:
 

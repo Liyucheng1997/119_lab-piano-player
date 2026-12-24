@@ -3,29 +3,202 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>乐器演奏 · 乐谱播放器</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>金色大厅 · 把今天写成一首曲子</title>
+  <meta name="description" content="写下今天的心情，Claude 为你写一首钢琴曲，由一双手当场弹给你听。" />
+  <meta name="theme-color" content="#0b0807" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="salon.css" />
+  <script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@1.8.7/build/opensheetmusicdisplay.min.js"></script>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    } }
+  </script>
 </head>
-<body class="landing">
-  <header class="landing-header">
-    <h1>🎵 乐器演奏 · 乐谱播放器</h1>
-    <p class="subtitle">选择一种乐器开始:加载乐谱,自动演奏,实时跟随。</p>
+<body data-scene="letter">
+  <main class="stage" id="stage3d"></main>
+  <div class="fallback-piano"><div id="piano"></div></div>
+
+  <header class="masthead">
+    <button class="wordmark" id="homeBtn" aria-label="金色大厅，回到谱纸">
+      <span class="wordmark-name">金色大厅</span>
+      <span class="wordmark-back">回到谱纸</span>
+    </button>
+    <button class="quiet" id="settingsBtn" hidden></button>
   </header>
 
-  <main class="instrument-grid">
-    <a class="instrument-card" href="piano.html">
-      <span class="instrument-icon">🎹</span>
-      <span class="instrument-name">钢琴</span>
-      <span class="instrument-desc">维也纳金色大厅 3D 音乐会 · 88 键三角钢琴逐键联动 · 纸质乐谱放上谱架自动演奏</span>
-      <span class="instrument-cta">进入钢琴 →</span>
-    </a>
+  <!-- 谱架上的那张纸：写字、等待、出错都发生在这里 -->
+  <form class="letter" id="letter" autocomplete="off">
+    <div class="letter-page">
+      <label class="letter-ask" for="mood">今天，发生了什么？</label>
+      <textarea id="mood" maxlength="2000" placeholder="加班到很晚，走出公司才发现下雪了，路灯底下一个人都没有。"></textarea>
+    </div>
+    <div class="letter-page letter-write" id="letterWrite">
+      <p class="letter-lead">写下心情、一件事，或一句没说出口的话。Claude 会把它写成一首钢琴曲，弹给你听。</p>
+      <div class="letter-words" id="moodWords" aria-label="从一个词开始"></div>
+      <div class="letter-go">
+        <button type="submit" class="ink-btn" id="composeBtn">写成一首曲子</button>
+        <p class="letter-hint" id="letterHint"></p>
+        <p class="letter-error" id="letterError" role="alert"></p>
+      </div>
+    </div>
+    <div class="letter-page letter-draft" id="letterDraft" hidden>
+      <p class="draft-title" id="draftTitle">正在读你写的话</p>
+      <canvas id="draftSketch" aria-hidden="true"></canvas>
+      <div class="letter-go">
+        <p class="draft-status" id="draftStatus" role="status"></p>
+        <button type="button" class="ink-link" id="cancelCompose">不写了</button>
+      </div>
+    </div>
+  </form>
 
-    <a class="instrument-card" href="guitar.html">
-      <span class="instrument-icon">🎸</span>
-      <span class="instrument-name">吉他</span>
-      <span class="instrument-desc">金色大厅 3D 古典吉他 · 真实尼龙弦/钢弦采样 · 24 首古典吉他名曲六线谱自动演奏</span>
-      <span class="instrument-cta">进入吉他 →</span>
-    </a>
-  </main>
+  <nav class="doors" aria-label="其他去处">
+    <button data-shelf="works" id="firstDoor"><b id="firstDoorName">我的曲子</b><span id="worksCount"></span></button>
+    <button data-shelf="masters">乐谱柜</button>
+    <button id="freeBtn">自己弹</button>
+  </nav>
+
+  <div class="score-strip" id="scoreStrip" aria-hidden="true"><canvas></canvas><span class="strip-cursor"></span></div>
+
+  <!-- 边听边赏 -->
+  <aside class="guide" id="guide" data-state="none" aria-label="赏析">
+    <button class="guide-ask" id="guideAsk" title="用你自己的 Claude 密钥，按用量计费；写好后存在本机，不会重复花钱">请 Claude 讲讲这首</button>
+    <div class="guide-wait" role="status"><span id="guideWait"></span><button id="guideCancel">取消</button></div>
+    <div class="guide-body" id="guideBody" aria-live="polite">
+      <h2 id="guideTitle"></h2>
+      <p id="guideText"></p>
+    </div>
+    <div class="guide-steps" id="guideSteps"></div>
+  </aside>
+
+  <footer class="player" id="player">
+    <button class="play" id="playBtn" aria-label="播放"></button>
+    <button class="now" id="nowBtn" title="打开节目单"><span class="now-title" id="nowTitle"></span><span class="now-sub" id="nowSub"></span></button>
+    <div class="seek" id="seek" role="slider" tabindex="0" aria-label="演奏进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="seek-line"><div class="seek-fill" id="seekFill"></div></div></div>
+    <span class="clock" id="clock"></span>
+    <button class="quiet" id="viewBtn" title="换一个机位"></button>
+    <button class="quiet" id="guideBtn" aria-pressed="true">赏析</button>
+    <button class="quiet" id="moreBtn" aria-expanded="false" aria-controls="more">更多</button>
+    <div class="more" id="more" hidden>
+      <label class="row">速度 <output id="tempoOut">100%</output><input type="range" id="tempo" min="40" max="160" value="100" /></label>
+      <label class="row">大厅混响<input type="checkbox" id="reverb" checked /></label>
+      <label class="row">按键发光<input type="checkbox" id="glow" checked /></label>
+      <label class="row">浮出音名<input type="checkbox" id="names" /></label>
+      <label class="row">跟随谱条<input type="checkbox" id="stripOn" /></label>
+      <label class="row">演奏者的手<input type="checkbox" id="handsOn" checked /></label>
+      <div class="row" id="skinRow">肤色<span class="swatches" id="skin"></span></div>
+      <button class="row" id="exportBtn">导出乐谱（MusicXML）</button>
+      <button class="row" id="fullBtn">全屏</button>
+    </div>
+  </footer>
+
+  <p class="free-hint">点琴键，或用电脑键盘弹：<kbd>Z</kbd> 到 <kbd>/</kbd> 低音，<kbd>Q</kbd> 到 <kbd>]</kbd> 高音，<kbd>←</kbd><kbd>→</kbd> 移八度，按住<kbd>空格</kbd>踩踏板</p>
+
+  <div class="toast" id="toast" role="status"><span></span><button hidden></button></div>
+
+  <!-- 乐谱柜 -->
+  <dialog class="shelf" id="shelf" aria-label="乐谱柜">
+    <div class="shelf-head">
+      <div class="tabs" id="shelfTabs" role="tablist"></div>
+      <button class="close" data-close aria-label="关闭">✕</button>
+    </div>
+    <div class="shelf-tools">
+      <input type="search" id="shelfSearch" placeholder="找曲名或作曲家" aria-label="搜索乐谱" />
+      <label class="file">上传乐谱<input type="file" id="fileInput" accept=".xml,.musicxml,.mxl" /></label>
+    </div>
+    <div class="shelf-list" id="shelfList"></div>
+    <a class="shelf-guitar" href="guitar.html">隔壁还有一间古典吉他厅</a>
+  </dialog>
+
+  <!-- 节目单 -->
+  <dialog class="paper-card programme" id="programme" aria-labelledby="pgTitle">
+    <button class="close" data-close aria-label="关闭节目单">✕</button>
+    <p class="pg-kind" id="pgKind"></p>
+    <h1 id="pgTitle"></h1>
+    <p class="pg-sub" id="pgSub"></p>
+    <p class="pg-note" id="pgNote"></p>
+    <p class="pg-intro" id="pgIntro"></p>
+    <dl id="pgTips"></dl>
+    <details id="pgMood"><summary>当时你写的</summary><p></p></details>
+    <div class="pg-go">
+      <button class="ink-btn" id="pgListen">开始听</button>
+      <span class="pg-more">
+        <button class="ink-link" id="pgTry">我也写一首</button>
+        <button class="ink-link" id="pgRevise">改一改</button>
+        <button class="ink-link" id="pgExport">导出乐谱</button>
+        <button class="ink-link" id="pgRedo">重写赏析</button>
+        <button class="ink-link" id="pgDelete">删除</button>
+      </span>
+    </div>
+    <form id="reviseForm" hidden>
+      <label for="reviseText">想怎么改？</label>
+      <textarea id="reviseText" maxlength="1000" placeholder="结尾别那么难过，再短一点。"></textarea>
+      <button class="ink-btn" type="submit">按这个想法重写</button>
+    </form>
+    <p class="pg-credit" id="pgCredit"></p>
+  </dialog>
+
+  <!-- 登录与注册 -->
+  <dialog class="paper-card keycard" id="authcard" aria-labelledby="authTitle">
+    <button class="close" data-close aria-label="关闭">✕</button>
+    <h1 id="authTitle">登录</h1>
+    <p id="authWhy"></p>
+    <form id="authForm">
+      <label for="authName">名字</label>
+      <input type="text" id="authName" autocomplete="username" maxlength="20" autocapitalize="none" spellcheck="false" required />
+      <label for="authPass">密码</label>
+      <input type="password" id="authPass" autocomplete="current-password" maxlength="200" required />
+      <p class="letter-error" id="authError" role="alert"></p>
+      <div class="pg-go"><button class="ink-btn" type="submit" id="authGo">登录</button><button class="ink-link" type="button" id="authSwap"></button></div>
+    </form>
+    <p class="pg-credit" id="authNote"></p>
+  </dialog>
+
+  <!-- 我的账号 -->
+  <dialog class="paper-card keycard" id="account" aria-labelledby="accountName">
+    <button class="close" data-close aria-label="关闭">✕</button>
+    <h1 id="accountName"></h1>
+    <p id="accountInfo"></p>
+    <ul class="account-list">
+      <li><span>Claude 密钥<small id="accountKey"></small></span><button class="ink-link" id="accountKeyBtn">设置</button></li>
+      <li><span>我的记录<small>曲子和赏析，存成一个文件</small></span><span><button class="ink-link" id="exportAll">导出</button><label class="ink-link file">导入<input type="file" id="importAll" accept=".json" /></label></span></li>
+      <li class="server-only"><span>密码</span><button class="ink-link" id="changePass">修改</button></li>
+    </ul>
+    <form id="passForm" hidden>
+      <label for="passOld">原来的密码</label><input type="password" id="passOld" autocomplete="current-password" maxlength="200" required />
+      <label for="passNew">新密码，至少 8 位</label><input type="password" id="passNew" autocomplete="new-password" minlength="8" maxlength="200" required />
+      <div class="pg-go"><button class="ink-btn" type="submit">改密码</button></div>
+    </form>
+    <form id="leaveForm" hidden>
+      <label for="leavePass">删除账号会清空所有曲子和赏析，不能恢复。输入密码确认</label><input type="password" id="leavePass" autocomplete="current-password" maxlength="200" required />
+      <div class="pg-go"><button class="ink-btn" type="submit">永久删除账号</button></div>
+    </form>
+    <p class="letter-error" id="accountError" role="alert"></p>
+    <div class="pg-go server-only"><button class="ink-btn" id="logoutBtn">退出登录</button><button class="ink-link" id="leaveBtn">删除账号</button></div>
+    <p class="pg-credit server-only">退出时，这台电脑上存的 Claude 密钥会一起清掉。</p>
+  </dialog>
+
+  <!-- 密钥 -->
+  <dialog class="paper-card keycard" id="keycard" aria-labelledby="keyTitle">
+    <button class="close" data-close aria-label="关闭">✕</button>
+    <h1 id="keyTitle">连接 Claude</h1>
+    <p>作曲和赏析由 Claude Opus 5.6 完成，需要你自己的 API 密钥。它按用量计费，和 claude.ai 的会员是两回事。</p>
+    <form id="keyForm">
+      <label for="keyInput">API 密钥</label>
+      <input type="password" id="keyInput" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
+      <label class="check"><input type="checkbox" id="keyRemember" checked /> 记在这台电脑上</label>
+      <p class="letter-error" id="keyError" role="alert"></p>
+      <div class="pg-go"><button class="ink-btn" type="submit">保存</button><button class="ink-link" type="button" id="keyClear">清除已存的密钥</button></div>
+    </form>
+    <p class="pg-credit">在 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a> 创建密钥，建议给它设一个消费上限。密钥只存在这个浏览器里，请求直接发给 Anthropic，不经过本站服务器；你写的话、曲名和音符会随请求发送，Anthropic 会保留 30 天。公用电脑请不要勾选记住。</p>
+  </dialog>
+
+  <script src="piano.js"></script>
+  <script type="module" src="hall/main.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

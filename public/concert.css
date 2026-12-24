@@ -614,3 +614,6 @@ body.guitar-page.no-webgl .stage { height: auto; min-height: 150px; }
 @media (max-width: 720px) {
   .chord-pad { padding-left: 14px; padding-right: 14px; }
 }
+
+/* 压过 style.css 里旧版的蓝色播放键 */
+.transport #playBtn, .transport #playBtn:hover:not(:disabled) { background: linear-gradient(180deg, #f6dc9c, #c99840); border-color: #f2d595; }

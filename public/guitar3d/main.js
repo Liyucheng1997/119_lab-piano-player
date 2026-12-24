@@ -104,7 +104,7 @@ function initGuitarHall() {
   standGroup.position.set(0.9, HALL.stageY, -3.0);
   standGroup.rotation.y = Math.PI - 0.25; // 谱架面朝演奏椅
   world.add(standGroup);
-  const paper = createScorePaper({ renderer, width: 0.5 });
+  const paper = createScorePaper({ renderer, width: 0.5, baseY: 0.012 });
   {
     standGroup.add(tube(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1.05, 0), 0.011, black));
     [0, 2.09, 4.19].forEach((a) => standGroup.add(tube(new THREE.Vector3(0, 0.12, 0), new THREE.Vector3(Math.cos(a) * 0.25, 0.005, Math.sin(a) * 0.25), 0.008, black)));
@@ -117,7 +117,7 @@ function initGuitarHall() {
     const ledge = new THREE.Mesh(new RoundedBoxGeometry(0.52, 0.015, 0.035, 2, 0.004), gold);
     ledge.position.set(0, 0.0, 0.012);
     desk.add(ledge);
-    paper.group.position.set(0, 0.012 + paper.size.h / 2, 0.004);
+    paper.group.position.z = 0.004;
     desk.add(paper.group);
     standGroup.add(desk);
   }

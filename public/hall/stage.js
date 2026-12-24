@@ -132,7 +132,7 @@ export function createStage({ wrap, beamTarget, beamRadius = 3.4 }) {
   let tween = null;
   function flyTo(name, duration = 1.8) {
     const p = presets[name];
-    if (!p) return;
+    if (!p || rig) return;
     currentPreset = name;
     if (duration <= 0) {
       tween = null;
@@ -143,7 +143,40 @@ export function createStage({ wrap, beamTarget, beamRadius = 3.4 }) {
     }
     tween = { t: 0, duration, fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toPos: p.pos.clone(), toTarget: p.target.clone() };
   }
-  controls.addEventListener("start", () => (tween = null)); // 用户手动拖动时打断机位动画
+  controls.addEventListener("start", () => {
+    tween = null; // 用户手动拖动时打断机位动画
+    if (rig) rig.held = true;
+  });
+
+  // 跟拍机位:每帧由 fn(aspect) 给出 { pos, target, fov },镜头平滑追上去;用户拖动后停止跟拍,重新选机位即恢复
+  let rig = null;
+  function setCameraRig(fn, { cut = false } = {}) {
+    if (!fn) {
+      rig = null;
+      baseFov();
+      return;
+    }
+    tween = null;
+    rig = { fn, held: false, age: cut ? 99 : 0, cut };
+  }
+  function updateRig(dt) {
+    if (!rig || rig.held) return;
+    const goal = rig.fn(camera.aspect);
+    rig.age += dt;
+    // 入场时缓起,之后稳稳跟随
+    const k = rig.cut ? 1 : 1 - Math.exp(-dt * (0.6 + 3.2 * Math.min(1, rig.age / 1.1)));
+    rig.cut = false;
+    camera.position.lerp(goal.pos, k);
+    controls.target.lerp(goal.target, k);
+    if (Math.abs(camera.fov - goal.fov) > 0.01) {
+      camera.fov += (goal.fov - camera.fov) * k;
+      camera.updateProjectionMatrix();
+    }
+  }
+  function baseFov() {
+    camera.fov = camera.aspect < 1 ? 58 : 42;
+    camera.updateProjectionMatrix();
+  }
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const bounds = { minX: -HALL.halfW + 0.6, maxX: HALL.halfW - 0.6, minY: 0.5, maxY: HALL.height - 0.8, minZ: HALL.zStageBack + 0.6, maxZ: HALL.zBack - 0.6 };
 
@@ -155,8 +188,8 @@ export function createStage({ wrap, beamTarget, beamRadius = 3.4 }) {
     composer.setSize(w, h);
     bloom.resolution.set(w / 2, h / 2);
     camera.aspect = w / h;
-    camera.fov = w / h < 1 ? 58 : 42;
-    camera.updateProjectionMatrix();
+    if (rig) camera.updateProjectionMatrix();
+    else baseFov();
   }
   new ResizeObserver(resize).observe(wrap);
   resize();
@@ -224,13 +257,30 @@ export function createStage({ wrap, beamTarget, beamRadius = 3.4 }) {
     setTimeout(() => el.remove(), 900);
   }
 
+  // ---------- 画质自适应:连续掉帧就降低渲染分辨率,保证琴键和声音跟得上 ----------
+  let slow = 0;
+  function adapt(rawDt) {
+    if (document.hidden || rawDt > 0.4) return;
+    slow = rawDt > 0.03 ? slow + 1 : Math.max(0, slow - 0.5);
+    if (slow < 45) return;
+    slow = 0;
+    const ratio = renderer.getPixelRatio();
+    if (ratio <= 0.7) return;
+    renderer.setPixelRatio(Math.max(0.7, ratio * 0.8));
+    composer.setPixelRatio(renderer.getPixelRatio());
+    resize();
+  }
+
   // ---------- 渲染循环 ----------
   const updaters = [];
+  let preRender = null;
   const clock = new THREE.Clock();
   let autoOrbit = false;
   function start() {
     renderer.setAnimationLoop(() => {
-      const dt = Math.min(0.05, clock.getDelta());
+      const rawDt = clock.getDelta();
+      const dt = Math.min(0.05, rawDt);
+      adapt(rawDt);
       const t = clock.elapsedTime;
       if (tween) {
         tween.t = Math.min(1, tween.t + dt / tween.duration);
@@ -239,7 +289,8 @@ export function createStage({ wrap, beamTarget, beamRadius = 3.4 }) {
         controls.target.lerpVectors(tween.fromTarget, tween.toTarget, k);
         if (tween.t >= 1) tween = null;
       }
-      controls.autoRotate = autoOrbit && !tween;
+      updateRig(dt);
+      controls.autoRotate = autoOrbit && !tween && !rig;
       controls.autoRotateSpeed = 0.35;
       controls.update();
       camera.position.x = THREE.MathUtils.clamp(camera.position.x, bounds.minX, bounds.maxX);
@@ -247,6 +298,7 @@ export function createStage({ wrap, beamTarget, beamRadius = 3.4 }) {
       camera.position.z = THREE.MathUtils.clamp(camera.position.z, bounds.minZ, bounds.maxZ);
       hall.update(dt, t);
       for (const fn of updaters) fn(dt, t);
+      if (preRender) preRender(camera);
       composer.render();
     });
     wrap.classList.add("ready");
@@ -264,6 +316,10 @@ export function createStage({ wrap, beamTarget, beamRadius = 3.4 }) {
     raycast,
     flashLabelAt,
     flyTo,
+    setCameraRig,
+    setPreRender(fn) {
+      preRender = fn;
+    },
     rebuildEnvironment,
     start,
     onUpdate(fn) {

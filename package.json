@@ -1,7 +1,7 @@
 {
   "name": "piano-omr-player",
-  "version": "1.3.0",
-  "description": "乐器演奏网站:钢琴(MusicXML 播放 + 按键高亮)+ 吉他(Guitar Pro 播放 + 图片 AI 识谱)。",
+  "version": "2.0.0",
+  "description": "金色大厅:写下今天的心情,Claude 写成钢琴曲,由 3D 双手弹给你听。另有古典吉他厅。",
   "scripts": {
     "start": "node server.js",
     "test": "node --test"

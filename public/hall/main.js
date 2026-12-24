@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { createStage, HALL } from "./stage.js";
 import { createGrandPiano, isBlackMidi, LOW_MIDI, HIGH_MIDI } from "./grand-piano.js";
 import { createScorePaper } from "./score-paper.js";
+import { createImmersive, SKIN_TONES } from "./immersive.js";
 
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const noteName = (m) => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
@@ -25,8 +26,8 @@ function initConcertHall() {
   piano.group.rotation.y = -Math.PI / 2 + 0.1; // 侧对观众,大盖开口朝向观众席
   world.add(piano.group);
 
-  const paper = createScorePaper({ renderer, width: 0.62 });
-  paper.group.position.set(0, 0.022 + paper.size.h / 2, 0.006);
+  const paper = createScorePaper({ renderer, baseY: 0.0205 });
+  paper.group.position.z = 0.006;
   piano.desk.add(paper.group);
 
   // 地面上的柔和接触阴影(让钢琴"落"在舞台上)
@@ -59,15 +60,17 @@ function initConcertHall() {
       audience: { label: "观众席", pos: new THREE.Vector3(3.3, 3.5, 6.8), target: new THREE.Vector3(-0.1, 1.75, -4.9) },
       stage: { label: "舞台近景", pos: new THREE.Vector3(3.1, 2.75, -0.9), target: new THREE.Vector3(-0.1, 1.5, -4.9) },
       pianist: { label: "演奏者视角", pos: P(0.0, 1.66, 0.95), target: P(0.0, 0.8, -0.36) },
-      desk: { label: "谱架特写", pos: P(0.0, 1.36, 0.3), target: P(0.0, 1.2, -0.46) },
+      desk: { label: "谱架特写", pos: P(0.0, 1.38, 0.34), target: P(0.0, 1.2, -0.46) },
       keys: { label: "琴键特写", pos: P(0.62, 1.12, 0.42), target: P(-0.08, 0.66, -0.12) },
       inside: { label: "琴腹 · 制音器", pos: P(1.12, 1.58, -0.95), target: P(-0.12, 0.84, -0.38) },
       overview: { label: "楼座俯瞰", pos: new THREE.Vector3(-8.0, 8.6, 20), target: new THREE.Vector3(0, 2.4, -4.5) },
     },
     "audience",
-    // 开场:从大厅最后排缓缓推进到观众席
-    { pos: new THREE.Vector3(0, 7.5, 33), target: new THREE.Vector3(0, 4.5, -4), duration: 5 }
+    // 开场:从观众席走向钢琴(随后由 immersive 的跟拍机位接管)
+    { pos: new THREE.Vector3(1.6, 3.4, 9), target: new THREE.Vector3(-0.1, 1.9, -4.9), duration: 0.01 }
   );
+
+  const immersive = createImmersive({ stage, piano, paper });
 
   // ---------- 琴键交互:鼠标/触摸按下即发声,可拖动滑奏 ----------
   let onDownCb = null, onUpCb = null;
@@ -84,11 +87,13 @@ function initConcertHall() {
   }
   function userPress(midi) {
     piano.press(midi);
+    immersive.press(midi);
     flashLabel(midi);
     if (onDownCb) onDownCb(midi);
   }
   function userRelease(midi) {
     piano.release(midi);
+    immersive.release(midi);
     if (onUpCb) onUpCb(midi);
   }
   stage.setPointerHandler({
@@ -118,6 +123,7 @@ function initConcertHall() {
 
   stage.onUpdate((dt) => {
     piano.update(dt);
+    immersive.tick(dt);
     paper.update(dt);
   });
   stage.start();
@@ -133,8 +139,19 @@ function initConcertHall() {
       if (on) piano.press(midi);
       else piano.release(midi);
     },
+    // 电脑键盘弹奏:除了琴键,还要让手去按
+    userHighlight(midi, on) {
+      if (on) {
+        piano.press(midi);
+        immersive.press(midi);
+      } else {
+        piano.release(midi);
+        immersive.release(midi);
+      }
+    },
     clearAll() {
       piano.releaseAll();
+      if (immersive.hands) immersive.hands.releaseAll();
     },
     flashLabel,
     setShowLabels: stage.setShowLabels,
@@ -164,6 +181,15 @@ function initConcertHall() {
     setPerformance: stage.setPerformance,
     setScore: (opts) => paper.setScore(opts),
     setCursor: (i, x) => paper.setCursor(i, x),
+    setBlank: () => paper.setBlank(),
+    // 点在 3D 谱纸上:返回 { system, x },没点中为 null
+    pickPaper(e) {
+      const hit = stage.raycast(e, paper.pages);
+      return hit ? paper.pick(hit.object, hit.uv) : null;
+    },
+    currentLine: () => paper.currentLine(),
+    immersive,
+    skinTones: SKIN_TONES,
     renderer,
     scene: stage.scene,
     camera: stage.camera,

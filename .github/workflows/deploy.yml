@@ -1,0 +1,44 @@
+# 推送到 main 后:跑测试 → 打包 → 更新 https://piano.liyucheng.me
+name: Deploy to server
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-piano
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # 和服务器同一个大版本
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --no-warnings --test
+
+      - name: Deploy
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          (umask 077; echo "$SSH_KEY" > ~/.ssh/deploy_key)
+          echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          echo "${GITHUB_SHA::7}" > .deploy-rev
+          # 服务器端是受限钥匙,只能执行 deploy-piano,stdin 就是部署包
+          tar -czf - .deploy-rev server.js server public package.json | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes ubuntu@151.80.60.57
+
+      - name: Check the site
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors https://piano.liyucheng.me/api/health

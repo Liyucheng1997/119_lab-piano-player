@@ -4,6 +4,7 @@
 
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { spruceTexture, nameboardTexture, toTexture } from "./textures.js";
 
 export const LOW_MIDI = 21;
@@ -28,6 +29,13 @@ const Y_STRING = 0.888;
 const KEY_PIVOT_Z = -0.5; // 琴键杠杆支点(藏在琴身里)
 const KEY_DIP = 0.0105; // 白键前沿按下深度 ≈ 10 mm
 const LID_ANGLE = 0.6; // 大盖撑开角度(约 34°)
+const LID_FRONT = 0.4; // 大盖前沿(前翻盖折到大盖上之后,让出谱架的位置)
+const ARM_Z = 0.016; // 琴臂前沿
+const BLACK_FRONT_Z = -0.052;
+const BLACK_RISE = 0.0118; // 黑键高出白键的高度
+
+// 键盘几何(局部坐标,米),给双手动画用
+export const KEYBOARD = { topY: Y_KEY_TOP, dip: KEY_DIP, blackRise: BLACK_RISE, blackFrontZ: BLACK_FRONT_Z, whiteWidth: WHITE_W, halfWidth: KB_HALF };
 
 // 形状坐标 (u, v):u = x,v = 从琴身前沿往后的深度。转到局部坐标。
 const toLocal = (u, v, y = 0) => new THREE.Vector3(u, y, -(RIM_FRONT + v));
@@ -123,6 +131,37 @@ function cylinderBetween(a, b, radius, material, radialSegments = 10) {
   return mesh;
 }
 
+// 琴凳皮面:一排排菱形拉扣,扣子处下陷
+function tuftedSeat(w, h, d) {
+  const g = new THREE.BoxGeometry(w, h, d, 96, 10, 56);
+  const p = g.attributes.position;
+  const R = 0.03;
+  const q = new THREE.Vector3(), core = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    q.fromBufferAttribute(p, i);
+    core.set(
+      THREE.MathUtils.clamp(q.x, -w / 2 + R, w / 2 - R),
+      THREE.MathUtils.clamp(q.y, -h / 2 + R, h / 2 - R),
+      THREE.MathUtils.clamp(q.z, -d / 2 + R, d / 2 - R)
+    );
+    q.sub(core);
+    if (q.lengthSq() > 0) q.setLength(R);
+    q.add(core);
+    p.setXYZ(i, q.x, q.y, q.z);
+  }
+  const px = w / 7, pz = d / 4;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    if (y < h * 0.2) continue;
+    const u = p.getX(i) / px, v = p.getZ(i) / pz;
+    const ridge = Math.abs(Math.sin(Math.PI * (u + v))) * Math.abs(Math.sin(Math.PI * (u - v)));
+    const edge = Math.min(1, (w / 2 - Math.abs(p.getX(i))) / 0.05, (d / 2 - Math.abs(p.getZ(i))) / 0.05);
+    p.setY(i, y - (1 - Math.pow(ridge, 0.45)) * 0.011 * Math.max(0, edge));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 export function createGrandPiano({ renderer } = {}) {
   const group = new THREE.Group();
   group.name = "ConcertGrand";
@@ -165,12 +204,30 @@ export function createGrandPiano({ renderer } = {}) {
   rim.castShadow = true;
   rim.receiveShadow = true;
   group.add(rim);
-  // 侧板前端封口
-  [-1, 1].forEach((side) => {
-    const cap = new THREE.Mesh(new RoundedBoxGeometry(RIM_T + 0.004, Y_RIM_TOP - Y_FLOOR_CASE, 0.03, 3, 0.008), lacquer);
-    cap.position.set(side * (CASE_HALF - RIM_T / 2), (Y_RIM_TOP + Y_FLOOR_CASE) / 2, -RIM_FRONT - 0.012);
-    group.add(cap);
-  });
+  // 琴臂:侧板向键盘前沿延伸,顶面以 S 形弧线落下来
+  {
+    const arm = new THREE.Shape(); // (x = 向前的 z, y = 高度)
+    const back = -RIM_FRONT - 0.006;
+    arm.moveTo(back, Y_FLOOR_CASE);
+    arm.lineTo(ARM_Z - 0.006, Y_FLOOR_CASE);
+    arm.quadraticCurveTo(ARM_Z, Y_FLOOR_CASE, ARM_Z, Y_FLOOR_CASE + 0.008);
+    arm.lineTo(ARM_Z, 0.79);
+    arm.bezierCurveTo(ARM_Z, 0.826, -0.012, 0.834, -0.034, 0.846);
+    arm.bezierCurveTo(-0.075, 0.872, -0.062, Y_RIM_TOP - 0.004, -0.128, Y_RIM_TOP);
+    arm.lineTo(back, Y_RIM_TOP);
+    arm.closePath();
+    const g = new THREE.ExtrudeGeometry(arm, {
+      depth: RIM_T - 0.008, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelOffset: -0.004, bevelSegments: 4, curveSegments: 28,
+    });
+    g.translate(0, 0, -(RIM_T - 0.008) / 2);
+    g.rotateY(-Math.PI / 2); // 形状的 x 轴 → 世界 z 轴
+    [-1, 1].forEach((side) => {
+      const m = new THREE.Mesh(g, lacquer);
+      m.position.x = side * (CASE_HALF - RIM_T / 2);
+      m.castShadow = true;
+      group.add(m);
+    });
+  }
 
   // 侧板顶部的一圈细金线(高级感细节)
   {
@@ -199,7 +256,7 @@ export function createGrandPiano({ renderer } = {}) {
   // 云杉音板
   const innerClosed = innerPts.slice();
   {
-    const shape = new THREE.Shape(innerClosed);
+    const shape = new THREE.Shape(innerClosed.map((p) => new THREE.Vector2(p.x, Math.max(p.y, 0.2))));
     const g = new THREE.ShapeGeometry(shape, 1);
     g.rotateX(-Math.PI / 2);
     g.translate(0, Y_SOUNDBOARD, -RIM_FRONT);
@@ -212,8 +269,8 @@ export function createGrandPiano({ renderer } = {}) {
 
   // ---------- 铸铁骨架(金色) ----------
   const plateInset = innerPts.map((p, i) => p.clone().addScaledVector(normals[i], -0.02));
-  plateInset[0].y = 0.02;
-  plateInset[plateInset.length - 1].y = 0.02;
+  // 前缘收在键盘盖横档后面
+  plateInset.forEach((p) => (p.y = Math.max(p.y, 0.062)));
   {
     const shape = new THREE.Shape(plateInset);
     const holes = [
@@ -250,112 +307,144 @@ export function createGrandPiano({ renderer } = {}) {
   }
 
   // ---------- 琴弦、弦轴、琴码 ----------
-  const stringXFront = (k) => -0.6 + 1.24 * (k / 87);
-  const vEndFor = (x) => {
-    let v = 0.4;
-    while (v < CASE_LEN && pointInPoly(x, v + 0.07, plateInset)) v += 0.01;
-    return v - 0.03;
+  // 交叉弦列:低音弦从左前方斜向右后方,架在向左后方展开的中音弦上面(与真琴一致)
+  const BASS_NOTES = 20;
+  const V_AGRAFFE = 0.2; // 弦枕(发声弦长的起点)
+  const breakGap = (k) => (k >= 64 ? 0.024 : k >= 42 ? 0.012 : 0); // 铸铁梁占掉的空隙
+  const stringLine = (k) => {
+    if (k < BASS_NOTES) return { x: -0.655 + (k / 19) * 0.262, slope: 0.17 - (k / 19) * 0.03, y: Y_STRING + 0.013 };
+    return { x: -0.345 + (k - BASS_NOTES) * 0.01385 + breakGap(k), slope: -0.17 * Math.max(0, 1 - (k - BASS_NOTES) / 50), y: Y_STRING };
   };
-  const strings = [];
-  for (let k = 0; k < 88; k++) {
-    const n = k < 8 ? 1 : k < 28 ? 2 : 3;
-    const bass = k < 20;
-    for (let s = 0; s < n; s++) {
-      const off = (s - (n - 1) / 2) * 0.0034;
-      const xf = stringXFront(k) + off;
-      let a, b;
-      if (bass) {
-        // 低音弦交叉排布:从左前方斜跨到琴尾,位置更高
-        const t = k / 19;
-        a = toLocal(-0.44 + t * 0.5 + off, 0.2, Y_STRING + 0.012);
-        const xe = -0.7 + t * 0.32 + off;
-        b = toLocal(xe, vEndFor(xe) - 0.02, Y_STRING + 0.012);
-      } else {
-        a = toLocal(xf, 0.18, Y_STRING);
-        b = toLocal(xf, vEndFor(xf), Y_STRING);
+  const stringX = (k, v) => {
+    const l = stringLine(k);
+    return l.x + l.slope * (v - V_AGRAFFE);
+  };
+  const stringEnd = (() => {
+    const cache = [];
+    return (k) => {
+      if (cache[k] === undefined) {
+        let v = V_AGRAFFE + 0.06;
+        while (v < CASE_LEN && pointInPoly(stringX(k, v), v + 0.05, plateInset) && pointInPoly(stringX(k, v) + 0.02, v, plateInset) && pointInPoly(stringX(k, v) - 0.02, v, plateInset)) v += 0.01;
+        cache[k] = v - 0.03 - (k < BASS_NOTES ? 0.05 : 0);
       }
-      strings.push({ a, b, wound: k < 30, r: k < 30 ? 0.0016 - k * 0.00002 : 0.00055 });
-    }
-  }
+      return cache[k];
+    };
+  })();
+  const stringCount = (k) => (k < 8 ? 1 : k < 28 ? 2 : 3);
   {
-    const unit = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true);
-    const wound = strings.filter((s) => s.wound);
-    const plain = strings.filter((s) => !s.wound);
-    const make = (list, mat) => {
+    const segments = []; // { a, b, wound, r }
+    const pins = [];
+    const hitches = [];
+    for (let k = 0; k < 88; k++) {
+      const n = stringCount(k);
+      const { y } = stringLine(k);
+      const vEnd = stringEnd(k);
+      const wound = k < 30;
+      const r = wound ? 0.0017 - k * 0.000025 : 0.0006;
+      for (let s = 0; s < n; s++) {
+        const off = (s - (n - 1) / 2) * 0.0036;
+        const vPin = 0.084 + s * 0.022 + (k % 2) * 0.011;
+        const pin = toLocal(stringLine(k).x + off * 1.25, vPin, Y_PLATE + 0.033);
+        const front = toLocal(stringX(k, V_AGRAFFE) + off, V_AGRAFFE, y);
+        const tail = toLocal(stringX(k, vEnd) + off, vEnd, y - 0.001);
+        segments.push({ a: pin, b: front, wound: false, r: 0.0006 }, { a: front, b: tail, wound, r });
+        pins.push(pin);
+        hitches.push(tail);
+      }
+    }
+    const unit = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
+    const makeStrings = (list, mat) => {
       const im = new THREE.InstancedMesh(unit, mat, list.length);
-      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
-      const yAxis = new THREE.Vector3(0, 1, 0);
       list.forEach((s, i) => {
         const dir = new THREE.Vector3().subVectors(s.b, s.a);
         const len = dir.length();
         q.setFromUnitVectors(yAxis, dir.normalize());
-        sc.set(s.r, len, s.r);
-        m.compose(new THREE.Vector3().addVectors(s.a, s.b).multiplyScalar(0.5), q, sc);
+        m.compose(new THREE.Vector3().addVectors(s.a, s.b).multiplyScalar(0.5), q, sc.set(s.r, len, s.r));
         im.setMatrixAt(i, m);
       });
       return im;
     };
-    group.add(make(wound, copper));
-    group.add(make(plain, steel));
+    group.add(makeStrings(segments.filter((s) => s.wound), copper), makeStrings(segments.filter((s) => !s.wound), steel));
 
-    // 弦轴(调音钉)两排交错
-    const pinGeo = new THREE.CylinderGeometry(0.0032, 0.0032, 0.03, 8);
-    const pins = new THREE.InstancedMesh(pinGeo, steel, strings.length);
-    const m = new THREE.Matrix4();
-    strings.forEach((s, i) => {
-      const row = i % 2;
-      const x = s.a.x;
-      m.makeTranslation(x, Y_PLATE + 0.04, -(RIM_FRONT + 0.06 + row * 0.035));
-      pins.setMatrixAt(i, m);
+    // 弦轴:钉身 + 顶端方头 + 缠在根部的几圈弦
+    const pinBody = mergeGeometries([
+      new THREE.CylinderGeometry(0.003, 0.003, 0.02, 10).toNonIndexed(),
+      new THREE.CylinderGeometry(0.0021, 0.0025, 0.008, 4).toNonIndexed().translate(0, 0.014, 0),
+      new THREE.CylinderGeometry(0.0038, 0.0038, 0.005, 10).toNonIndexed().translate(0, -0.004, 0),
+    ]);
+    const pinMesh = new THREE.InstancedMesh(pinBody, steel, pins.length);
+    pins.forEach((p, i) => pinMesh.setMatrixAt(i, m.makeTranslation(p.x, p.y + 0.004, p.z - 0.003)));
+    pinMesh.castShadow = true;
+    group.add(pinMesh);
+    // 挂弦钉
+    const hitchMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.016, 8), steel, hitches.length);
+    hitches.forEach((p, i) => hitchMesh.setMatrixAt(i, m.makeTranslation(p.x, p.y - 0.002, p.z)));
+    group.add(hitchMesh);
+
+    // 弦枕铜条 + 弦下红呢
+    const bar = (k0, k1, v, y, radius, mat) => {
+      const a = toLocal(stringLine(k0).x - 0.01, v, y), b = toLocal(stringLine(k1).x + 0.01, v, y);
+      group.add(cylinderBetween(a, b, radius, mat, 12));
+    };
+    bar(0, 19, V_AGRAFFE, Y_STRING + 0.007, 0.0055, brass);
+    bar(20, 41, V_AGRAFFE, Y_STRING - 0.006, 0.0055, brass);
+    bar(42, 63, V_AGRAFFE, Y_STRING - 0.006, 0.0055, brass);
+    bar(64, 87, V_AGRAFFE, Y_STRING - 0.006, 0.0055, brass);
+    const cloth = new THREE.Mesh(new RoundedBoxGeometry(1.31, 0.005, 0.022, 2, 0.002), feltRed);
+    cloth.position.copy(toLocal(-0.02, 0.168, Y_PLATE + 0.0305));
+    group.add(cloth);
+
+    // 琴码 + 尾端止音呢
+    const along = (k0, k1, step, back, y) => {
+      const pts = [];
+      for (let k = k0; k <= k1; k += step) pts.push(toLocal(stringX(k, stringEnd(k) - back), stringEnd(k) - back, y));
+      return new THREE.CatmullRomCurve3(pts);
+    };
+    const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x7a4c24, roughness: 0.5 });
+    const tube = (curve, r, mat) => group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 160, r, 8, false), mat));
+    tube(along(20, 87, 3, 0.12, Y_STRING - 0.0085), 0.0085, bridgeMat);
+    tube(along(0, 19, 3, 0.14, Y_STRING + 0.0035), 0.0085, bridgeMat);
+    tube(along(20, 87, 3, 0.035, Y_STRING - 0.003), 0.0045, feltRed);
+    tube(along(0, 19, 3, 0.04, Y_STRING + 0.009), 0.0045, feltRed);
+
+    // 铸铁梁:从弦轴板跨过弦列
+    [[41.5, 1.28], [63.5, 0]].forEach(([k, vMax]) => {
+      const lo = Math.floor(k);
+      const xAt = (v) => (stringX(lo, v) + stringX(lo + 1, v)) / 2;
+      const v1 = vMax || stringEnd(lo) + 0.02;
+      const a = toLocal(xAt(0.175), 0.175, Y_STRING + 0.014), b = toLocal(xAt(v1), v1, Y_STRING + 0.014);
+      const beam = new THREE.Mesh(new RoundedBoxGeometry(0.0125, 0.03, a.distanceTo(b), 3, 0.0045), plateGold);
+      beam.position.addVectors(a, b).multiplyScalar(0.5);
+      beam.lookAt(b);
+      beam.castShadow = true;
+      group.add(beam);
+      [a, b].forEach((p) => {
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.013, 0.036, 18), plateGold);
+        foot.position.set(p.x, Y_STRING - 0.002, p.z);
+        group.add(foot);
+      });
     });
-    group.add(pins);
-
-    // 琴码(沿弦尾端的弯曲木条)
-    const bridgePts = [];
-    for (let k = 20; k < 88; k += 4) {
-      const x = stringXFront(k);
-      bridgePts.push(toLocal(x, vEndFor(x) - 0.09, Y_SOUNDBOARD + 0.035));
-    }
-    const bridge = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bridgePts), 120, 0.012, 6, false),
-      new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.5 })
-    );
-    group.add(bridge);
-
-    // 弦尾端的红色止音毡
-    const feltCurve = [];
-    for (let k = 20; k < 88; k += 3) {
-      const x = stringXFront(k);
-      feltCurve.push(toLocal(x, vEndFor(x) + 0.008, Y_STRING + 0.002));
-    }
-    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(feltCurve), 120, 0.006, 6, false), feltRed));
   }
 
   // ---------- 制音器(每个键一个,按键或踩延音踏板时抬起) ----------
   const DAMPER_COUNT = 69; // A0..F6 有制音器,最高的一段没有(与真琴一致)
-  const damperWoodGeo = new RoundedBoxGeometry(0.0105, 0.034, 0.04, 2, 0.002);
-  const damperFeltGeo = new THREE.BoxGeometry(0.0105, 0.01, 0.04);
-  const dampersWood = new THREE.InstancedMesh(damperWoodGeo, damperWood, DAMPER_COUNT);
-  const dampersFelt = new THREE.InstancedMesh(damperFeltGeo, felt, DAMPER_COUNT);
+  const damperHead = new THREE.MeshPhysicalMaterial({ color: 0x0b0908, roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.15 });
+  const damperWoodGeo = mergeGeometries([
+    new RoundedBoxGeometry(0.0098, 0.024, 0.052, 2, 0.002),
+    new THREE.CylinderGeometry(0.0011, 0.0011, 0.05, 6).toNonIndexed().translate(0, -0.02, 0.018),
+  ]);
+  const damperFeltGeo = new RoundedBoxGeometry(0.0102, 0.009, 0.05, 1, 0.0015);
+  const dampersWood = new THREE.InstancedMesh(damperWoodGeo, damperHead, DAMPER_COUNT);
+  const dampersFelt = new THREE.InstancedMesh(damperFeltGeo, new THREE.MeshStandardMaterial({ color: 0xcfc4ae, roughness: 0.95 }), DAMPER_COUNT);
   dampersWood.castShadow = true;
   const damperBase = [];
-  for (let k = 0; k < DAMPER_COUNT; k++) {
-    const bass = k < 20;
-    const x = bass ? -0.44 + (k / 19) * 0.5 : stringXFront(k);
-    const p = toLocal(x, bass ? 0.32 : 0.3, (bass ? Y_STRING + 0.012 : Y_STRING) + 0.002);
-    damperBase.push(p);
-  }
+  for (let k = 0; k < DAMPER_COUNT; k++) damperBase.push(toLocal(stringX(k, 0.285), 0.285, stringLine(k).y));
   group.add(dampersWood, dampersFelt);
-  // 制音器导轨
-  {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.008, 0.012), damperWood);
-    rail.position.copy(toLocal(0.02, 0.345, Y_STRING + 0.022));
-    group.add(rail);
-  }
 
-  // ---------- 键盘区:键床、键口挡板、两侧扶手 ----------
+  // ---------- 键盘区:键床、键口挡板、键块、键盘盖 ----------
   {
-    const keybed = new THREE.Mesh(new THREE.BoxGeometry(CASE_HALF * 2, 0.06, RIM_FRONT + 0.012), lacquer);
+    const keybed = new THREE.Mesh(new THREE.BoxGeometry((CASE_HALF - RIM_T) * 2, 0.06, RIM_FRONT + 0.012), lacquer);
     keybed.position.set(0, Y_FLOOR_CASE + 0.03, -(RIM_FRONT - 0.012) / 2);
     keybed.castShadow = true;
     group.add(keybed);
@@ -364,63 +453,135 @@ export function createGrandPiano({ renderer } = {}) {
     keyslip.position.set(0, 0.696, 0.007);
     group.add(keyslip);
 
-    const cheekW = CASE_HALF - KB_HALF - 0.002;
+    // 两端键块:夹在琴臂和最边上的琴键之间,只比白键略高
+    const blockW = CASE_HALF - RIM_T - KB_HALF - 0.003;
     [-1, 1].forEach((side) => {
-      const cheek = new THREE.Mesh(new RoundedBoxGeometry(cheekW, 0.17, RIM_FRONT + 0.014, 4, 0.014), lacquer);
-      cheek.position.set(side * (KB_HALF + 0.002 + cheekW / 2), Y_FLOOR_CASE + 0.085, -(RIM_FRONT - 0.014) / 2);
+      const cheek = new THREE.Mesh(new RoundedBoxGeometry(blockW, 0.132, RIM_FRONT + 0.012, 5, 0.007), lacquer);
+      cheek.position.set(side * (KB_HALF + 0.002 + blockW / 2), Y_KEY_TOP + 0.02 - 0.066, -(RIM_FRONT - 0.012) / 2);
       cheek.castShadow = true;
+      cheek.receiveShadow = true;
       group.add(cheek);
     });
 
-    // 键盘后方的毛毡条
-    const feltStrip = new THREE.Mesh(new THREE.BoxGeometry(KB_HALF * 2, 0.006, 0.01), feltRed);
-    feltStrip.position.set(0, Y_KEY_TOP + 0.004, -0.152);
+    // 键盘后方的红呢条
+    const feltStrip = new THREE.Mesh(new RoundedBoxGeometry(KB_HALF * 2, 0.012, 0.008, 2, 0.003), feltRed);
+    feltStrip.position.set(0, Y_KEY_TOP + 0.003, -0.1535);
     group.add(feltStrip);
+  }
 
-    // 铭牌(琴键后方竖板,金色烫字)
+  // 翻开的键盘盖:一整块向后微倾的漆面弧板,中央烫金铭牌;漆面里能映出琴键和双手(reflection.js)
+  const fallboardW = (CASE_HALF - RIM_T) * 2 - 0.004;
+  const fallboardMat = lacquer.clone();
+  const fallboard = (() => {
+    const prof = new THREE.CatmullRomCurve3(
+      [[-0.1565, 0.742], [-0.1585, 0.762], [-0.1655, 0.79], [-0.176, 0.82], [-0.186, 0.842], [-0.194, 0.852], [-0.204, 0.854], [-0.212, 0.847], [-0.214, 0.82], [-0.214, 0.78]]
+        .map(([z, y]) => new THREE.Vector3(0, y, z)),
+      false, "catmullrom", 0.5
+    );
+    const N = 64;
+    const pts = prof.getSpacedPoints(N);
+    const pos = [], nor = [], uv = [], idx = [];
+    const len = prof.getLength();
+    pts.forEach((p, i) => {
+      const t = prof.getTangentAt(i / N);
+      const n = new THREE.Vector3(0, -t.z, t.y).normalize(); // 切线转 90° → 朝向演奏者
+      [-1, 1].forEach((side) => {
+        pos.push((side * fallboardW) / 2, p.y, p.z);
+        nor.push(0, n.y, n.z);
+        // 铭牌贴图:1.224 m × 0.056 m,放在板面中段;其余部分取贴图边缘的纯黑
+        const d = (i / N) * len;
+        uv.push(0.5 + (side * fallboardW) / 2 / 0.98, (d - 0.034) / 0.046);
+      });
+      if (i < N) {
+        const a = i * 2;
+        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
     const nbTex = toTexture(nameboardTexture(), { anisotropy: maxAniso });
     nbTex.wrapS = nbTex.wrapT = THREE.ClampToEdgeWrapping;
-    const nameboard = new THREE.Mesh(
-      new THREE.PlaneGeometry(KB_HALF * 2, 0.056),
-      new THREE.MeshPhysicalMaterial({ map: nbTex, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 })
-    );
-    nameboard.position.set(0, Y_KEY_TOP + 0.034, -0.157);
-    group.add(nameboard);
-
-    // 翻开后的键盘盖(顶部斜面)
-    const fallboard = new THREE.Mesh(new RoundedBoxGeometry(KB_HALF * 2 + 0.01, 0.026, 0.07, 3, 0.008), lacquer);
-    fallboard.position.set(0, Y_KEY_TOP + 0.074, -0.192);
-    fallboard.rotation.x = -0.18;
-    fallboard.castShadow = true;
-    group.add(fallboard);
-
-    // 键盘区上方的前横板(盖住弦轴前端的木条)
-    const frontRail = new THREE.Mesh(new THREE.BoxGeometry(KB_HALF * 2 + 0.02, 0.09, 0.035), lacquerInner);
-    frontRail.position.set(0, Y_KEY_TOP + 0.045, -0.225);
-    group.add(frontRail);
+    fallboardMat.color.set(0xffffff);
+    fallboardMat.map = nbTex;
+    fallboardMat.side = THREE.DoubleSide;
+    const mesh = new THREE.Mesh(g, fallboardMat);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  })();
+  {
+    // 键盘盖后面的横档:盖住弦轴板前缘,左右顶到侧板
+    const stretcher = new THREE.Mesh(new RoundedBoxGeometry(fallboardW + 0.004, 0.13, 0.03, 4, 0.008), lacquerInner);
+    stretcher.position.set(0, 0.832, -0.2125);
+    stretcher.receiveShadow = true;
+    group.add(stretcher);
   }
 
   // ---------- 88 个琴键 ----------
   const keys = new Map(); // midi -> key 对象
   const keyMeshes = [];
   const ivory = new THREE.MeshPhysicalMaterial({
-    color: 0xe6dfcd, roughness: 0.38, clearcoat: 0.3, clearcoatRoughness: 0.25,
+    color: 0xefeade, roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.18,
   });
-  const ebony = new THREE.MeshPhysicalMaterial({ color: 0x0a0909, roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.3 });
+  const ebony = new THREE.MeshPhysicalMaterial({ color: 0x0c0b0b, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35 });
   const glowColor = new THREE.Color(0xffa62e);
 
-  const whiteKeyGeo = new RoundedBoxGeometry(WHITE_W - 0.0012, 0.022, 0.155 + 0.05, 2, 0.0018);
-  // 黑键:梯形截面(顶窄底宽)沿 z 拉伸
+  // 白键:前宽后窄,给黑键让出缺口;键面是一片前沿微微探出的薄片,下面是木质键身
+  const BLACK_HALF = 0.0064;
+  const whiteKeyCache = new Map();
+  function whiteKeyGeometry(cutL, cutR) {
+    const id = cutL.toFixed(4) + "|" + cutR.toFixed(4);
+    if (whiteKeyCache.has(id)) return whiteKeyCache.get(id);
+    const half = (WHITE_W - 0.0009) / 2;
+    const head = -BLACK_FRONT_Z - 0.0015;
+    const back = 0.2;
+    const outline = (inset, front) => {
+      const l = -half + inset, r = half - inset, rr = 0.0016;
+      const sh = new THREE.Shape();
+      sh.moveTo(l, front + rr);
+      sh.quadraticCurveTo(l, front, l + rr, front);
+      sh.lineTo(r - rr, front);
+      sh.quadraticCurveTo(r, front, r, front + rr);
+      sh.lineTo(r, head);
+      if (cutR > 0) sh.lineTo(r - cutR, head);
+      sh.lineTo(r - cutR, back);
+      sh.lineTo(l + cutL, back);
+      if (cutL > 0) {
+        sh.lineTo(l + cutL, head);
+        sh.lineTo(l, head);
+      }
+      sh.closePath();
+      return sh;
+    };
+    const top = new THREE.ExtrudeGeometry(outline(0, 0), { depth: 0.0012, bevelEnabled: true, bevelThickness: 0.0009, bevelSize: 0.0009, bevelOffset: -0.0009, bevelSegments: 4, curveSegments: 6 });
+    top.rotateX(-Math.PI / 2);
+    top.translate(0, 0.02 - 0.0021, 0);
+    const body = new THREE.ExtrudeGeometry(outline(0.0003, 0.0014), { depth: 0.0185, bevelEnabled: false, curveSegments: 4 });
+    body.rotateX(-Math.PI / 2);
+    body.translate(0, -0.0015, 0);
+    const g = mergeGeometries([top, body]);
+    whiteKeyCache.set(id, g);
+    return g;
+  }
+  // 黑键:梯形截面 + 圆角顶面,前端是斜面
   const blackKeyGeo = (() => {
-    const s = new THREE.Shape();
-    const wb = 0.0136, wt = 0.0106, h = 0.021;
-    s.moveTo(-wb / 2, 0);
-    s.lineTo(wb / 2, 0);
-    s.lineTo(wt / 2, h);
-    s.lineTo(-wt / 2, h);
-    s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, { depth: 0.095, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0008, bevelSegments: 2 });
-    g.translate(0, 0, -0.095); // 前端在 z = 0,向后延伸
+    const h = 0.0235, wb = BLACK_HALF, wt = 0.0049, r = 0.0016, len = 0.1;
+    const sh = new THREE.Shape();
+    sh.moveTo(-wb, 0);
+    sh.lineTo(wb, 0);
+    sh.lineTo(wt + 0.0002, h - r);
+    sh.quadraticCurveTo(wt, h, wt - r, h);
+    sh.lineTo(-wt + r, h);
+    sh.quadraticCurveTo(-wt, h, -wt - 0.0002, h - r);
+    sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: true, bevelThickness: 0.0016, bevelSize: 0.0012, bevelOffset: -0.0012, bevelSegments: 4, curveSegments: 6 });
+    g.translate(0, 0, -len);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getZ(i) > -len / 2) p.setZ(i, p.getZ(i) - 0.0016 - Math.max(0, (p.getY(i) - 0.008) / h) * 0.0095);
+    g.computeVertexNormals();
     return g;
   })();
   const BLACK_SHIFT = { 1: -0.1, 3: 0.1, 6: -0.13, 8: 0, 10: 0.13 };
@@ -430,6 +591,7 @@ export function createGrandPiano({ renderer } = {}) {
   for (let m = LOW_MIDI; m <= HIGH_MIDI; m++) {
     if (!isBlackMidi(m)) whiteIndexOf[m] = whiteIdx++;
   }
+  const blackX = (m) => -KB_HALF + (whiteIndexOf[m - 1] + 1) * WHITE_W + (BLACK_SHIFT[m % 12] || 0) * WHITE_W;
   for (let m = LOW_MIDI; m <= HIGH_MIDI; m++) {
     const black = isBlackMidi(m);
     const pivot = new THREE.Group();
@@ -440,13 +602,17 @@ export function createGrandPiano({ renderer } = {}) {
     let mesh, x;
     if (!black) {
       x = -KB_HALF + (whiteIndexOf[m] + 0.5) * WHITE_W;
-      mesh = new THREE.Mesh(whiteKeyGeo, mat);
-      mesh.position.set(x, 0.009, -(0.155 + 0.05) / 2 - KEY_PIVOT_Z + 0.0);
+      const clearance = BLACK_HALF + 0.0008;
+      const cutL = m > LOW_MIDI && isBlackMidi(m - 1) ? clearance + blackX(m - 1) - (x - WHITE_W / 2) : 0;
+      const cutR = m < HIGH_MIDI && isBlackMidi(m + 1) ? x + WHITE_W / 2 - (blackX(m + 1) - clearance) : 0;
+      mesh = new THREE.Mesh(whiteKeyGeometry(cutL, cutR), mat);
+      mesh.position.set(x, 0, -KEY_PIVOT_Z);
+      // 每片键皮的色泽有极细微的差别
+      mat.color.offsetHSL(0, 0, (((m * 7919) % 13) / 13 - 0.5) * 0.022);
     } else {
-      const left = whiteIndexOf[m - 1];
-      x = -KB_HALF + (left + 1) * WHITE_W + (BLACK_SHIFT[m % 12] || 0) * WHITE_W;
+      x = blackX(m);
       mesh = new THREE.Mesh(blackKeyGeo, mat);
-      mesh.position.set(x, 0.011, -0.052 - KEY_PIVOT_Z);
+      mesh.position.set(x, 0.02 + BLACK_RISE - 0.0235, BLACK_FRONT_Z - KEY_PIVOT_Z);
     }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -470,9 +636,9 @@ export function createGrandPiano({ renderer } = {}) {
   lidPivot.position.set(-CASE_HALF, Y_RIM_TOP + 0.002, 0);
   lidPivot.rotation.z = LID_ANGLE;
   {
-    const lidPts = outerPts.filter((p) => p.y > 0.225);
-    lidPts.unshift(new THREE.Vector2(CASE_HALF, 0.22));
-    lidPts.push(new THREE.Vector2(-CASE_HALF, 0.22));
+    const lidPts = outerPts.filter((p) => p.y > LID_FRONT + 0.005);
+    lidPts.unshift(new THREE.Vector2(CASE_HALF, LID_FRONT));
+    lidPts.push(new THREE.Vector2(-CASE_HALF, LID_FRONT));
     const shape = new THREE.Shape(lidPts);
     const g = new THREE.ExtrudeGeometry(shape, {
       depth: 0.02, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 3, curveSegments: 60,
@@ -486,15 +652,15 @@ export function createGrandPiano({ renderer } = {}) {
     const flapShape = new THREE.Shape([
       new THREE.Vector2(-CASE_HALF + 0.004, 0.0),
       new THREE.Vector2(CASE_HALF - 0.004, 0.0),
-      new THREE.Vector2(CASE_HALF - 0.004, 0.2),
-      new THREE.Vector2(-CASE_HALF + 0.004, 0.2),
+      new THREE.Vector2(CASE_HALF - 0.004, 0.36),
+      new THREE.Vector2(-CASE_HALF + 0.004, 0.36),
     ]);
     const fg = new THREE.ExtrudeGeometry(flapShape, { depth: 0.016, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2 });
     fg.rotateX(-Math.PI / 2);
-    fg.translate(CASE_HALF, 0.026, -RIM_FRONT - 0.24);
+    fg.translate(CASE_HALF, 0.027, -RIM_FRONT - LID_FRONT - 0.004);
     lidPivot.add(new THREE.Mesh(fg, lacquer));
     // 铰链
-    [0.45, 1.3, 2.1].forEach((v) => {
+    [0.6, 1.35, 2.1].forEach((v) => {
       const h = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.09, 12), brass);
       h.rotation.x = Math.PI / 2;
       h.position.set(-0.004, 0.0, -(RIM_FRONT + v));
@@ -524,24 +690,46 @@ export function createGrandPiano({ renderer } = {}) {
 
   // ---------- 谱架 ----------
   const desk = new THREE.Group();
-  desk.position.set(0, Y_RIM_TOP - 0.02, -0.4);
+  desk.position.set(0, Y_RIM_TOP - 0.02, -0.385);
   desk.rotation.x = -0.24;
   {
-    const board = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.3, 0.014, 3, 0.006), lacquer);
-    board.position.set(0, 0.16, -0.008);
+    // 面板:上缘中央微微隆起,四周嵌一圈细铜线
+    const W = 0.5, H = 0.285;
+    const face = new THREE.Shape();
+    face.moveTo(-W, 0);
+    face.lineTo(W, 0);
+    face.lineTo(W, H - 0.05);
+    face.bezierCurveTo(W, H - 0.006, W - 0.04, H - 0.012, W - 0.1, H - 0.008);
+    face.bezierCurveTo(0.22, H - 0.004, 0.16, H + 0.022, 0, H + 0.022);
+    face.bezierCurveTo(-0.16, H + 0.022, -0.22, H - 0.004, -W + 0.1, H - 0.008);
+    face.bezierCurveTo(-W + 0.04, H - 0.012, -W, H - 0.006, -W, H - 0.05);
+    face.closePath();
+    const g = new THREE.ExtrudeGeometry(face, { depth: 0.01, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 3, curveSegments: 36 });
+    g.translate(0, 0.008, -0.0165);
+    const board = new THREE.Mesh(g, lacquer);
     board.castShadow = true;
+    board.receiveShadow = true;
     desk.add(board);
-    const ledge = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.022, 0.05, 3, 0.006), lacquer);
-    ledge.position.set(0, 0.012, 0.02);
+    const inlay = face.getSpacedPoints(220).map((p) => new THREE.Vector3(p.x * 0.968, 0.008 + 0.009 + p.y * 0.935, -0.0032));
+    desk.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(inlay, true), 420, 0.0009, 5, true), brass));
+    const ledge = new THREE.Mesh(new RoundedBoxGeometry(1.0, 0.016, 0.05, 4, 0.006), lacquer);
+    ledge.position.set(0, 0.012, 0.018);
+    ledge.castShadow = true;
     desk.add(ledge);
-    // 谱架镂空花纹(用金色细条表现)
-    for (let i = -4; i <= 4; i++) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.22, 0.002), brass);
-      bar.position.set(i * 0.09, 0.17, 0.0005);
-      desk.add(bar);
-    }
+    const lip = new THREE.Mesh(new RoundedBoxGeometry(1.0, 0.012, 0.007, 3, 0.003), lacquer);
+    lip.position.set(0, 0.022, 0.04);
+    desk.add(lip);
   }
   group.add(desk);
+  // 谱架滑轨
+  [-1, 1].forEach((side) => {
+    const rail = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.02, 0.2, 3, 0.005), lacquer);
+    rail.position.set(side * 0.44, Y_RIM_TOP - 0.032, -0.4);
+    group.add(rail);
+    const post = new THREE.Mesh(new RoundedBoxGeometry(0.02, 0.09, 0.02, 2, 0.004), lacquer);
+    post.position.set(side * 0.44, Y_RIM_TOP - 0.078, -0.33);
+    group.add(post);
+  });
 
   // ---------- 琴腿(车削造型 + 黄铜脚轮) ----------
   {
@@ -624,7 +812,7 @@ export function createGrandPiano({ renderer } = {}) {
   {
     const bench = new THREE.Group();
     bench.position.set(0, 0, 0.62);
-    const seat = new THREE.Mesh(new RoundedBoxGeometry(0.6, 0.075, 0.34, 4, 0.03), leather);
+    const seat = new THREE.Mesh(tuftedSeat(0.6, 0.075, 0.34), leather);
     seat.position.y = 0.5;
     seat.castShadow = true;
     bench.add(seat);
@@ -655,6 +843,8 @@ export function createGrandPiano({ renderer } = {}) {
   let sustainValue = 0;
   let sustainTarget = 0;
   let glowEnabled = true;
+  let glowScale = 1;
+  const glowOf = (k) => (k.black ? 0.7 * glowScale * glowScale : 0.34 * glowScale); // 黑键压得更低,免得看着像木头
   const damperValues = new Float32Array(DAMPER_COUNT);
 
   function writeDampers() {
@@ -691,7 +881,7 @@ export function createGrandPiano({ renderer } = {}) {
       if (k.glow !== glowGoal) {
         k.glow += (glowGoal - k.glow) * Math.min(1, dt * (glowGoal ? 30 : 8));
         if (Math.abs(glowGoal - k.glow) < 0.004) k.glow = glowGoal;
-        k.mat.emissiveIntensity = k.glow * (k.black ? 0.7 : 0.34);
+        k.mat.emissiveIntensity = k.glow * glowOf(k);
       }
     });
     if (sustainValue !== sustainTarget) {
@@ -731,15 +921,20 @@ export function createGrandPiano({ renderer } = {}) {
   function setGlow(on) {
     glowEnabled = !!on;
   }
+  // 沉浸模式下把发光压低,只留一点暖色提示
+  function setGlowScale(v) {
+    glowScale = v;
+    keys.forEach((k) => (k.mat.emissiveIntensity = k.glow * glowOf(k)));
+  }
   function keyTopWorld(midi, target = new THREE.Vector3()) {
     const k = keys.get(midi);
     if (!k) return null;
-    k.mesh.getWorldPosition(target);
-    return target;
+    target.set(k.x, 0.02 + (k.black ? BLACK_RISE : 0), (k.black ? BLACK_FRONT_Z - 0.03 : -0.03) - KEY_PIVOT_Z);
+    return k.pivot.localToWorld(target);
   }
 
   return {
-    group, keys, keyMeshes, desk, update, press, release, releaseAll, setSustain, setGlow, keyTopWorld,
+    group, keys, keyMeshes, desk, fallboard, update, press, release, releaseAll, setSustain, setGlow, setGlowScale, keyTopWorld,
     deskPaperAnchor: { y: 0.02, z: 0.004 }, // 谱纸放在谱架托条上方
   };
 }

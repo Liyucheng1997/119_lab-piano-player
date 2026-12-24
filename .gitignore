@@ -22,3 +22,8 @@ Thumbs.db
 
 # 日志
 *.log
+
+# 账号与记录(server.js 公开模式下生成)、部署标记
+data/piano.db*
+backups/
+.deploy-rev
