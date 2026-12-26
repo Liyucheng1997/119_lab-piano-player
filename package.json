@@ -1,6 +1,6 @@
 {
   "name": "piano-omr-player",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "金色大厅:写下今天的心情,Claude 写成钢琴曲,由 3D 双手弹给你听。另有古典吉他厅。",
   "scripts": {
     "start": "node server.js",
@@ -8,6 +8,7 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "@coderline/alphatab": "^1.8.4"
+    "@coderline/alphatab": "^1.8.4",
+    "esbuild": "^0.28.2"
   }
 }

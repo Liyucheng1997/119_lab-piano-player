@@ -627,6 +627,7 @@ export function createGrandPiano({ renderer } = {}) {
       value: 0, // 0 = 抬起 1 = 按到底
       target: 0,
       count: 0, // 同时按住的次数(重复音时避免提前抬键)
+      hits: 0, // 累计按下的次数,触键特效靠它发现新的一击
       glow: 0,
     });
   }
@@ -846,6 +847,7 @@ export function createGrandPiano({ renderer } = {}) {
   let glowScale = 1;
   const glowOf = (k) => (k.black ? 0.7 * glowScale * glowScale : 0.34 * glowScale); // 黑键压得更低,免得看着像木头
   const damperValues = new Float32Array(DAMPER_COUNT);
+  let motion = null; // 双手按谱演奏时,琴键跟着手指走:每键两个数(键、槌)
 
   function writeDampers() {
     for (let k = 0; k < DAMPER_COUNT; k++) {
@@ -869,7 +871,12 @@ export function createGrandPiano({ renderer } = {}) {
     keys.forEach((k) => {
       const goal = k.count > 0 ? 1 : 0;
       k.target = goal;
-      if (k.value !== goal) {
+      const led = motion ? motion[(k.midi - LOW_MIDI) * 2] : 0;
+      if (led > 0) {
+        k.value = led;
+        k.pivot.rotation.x = led * k.maxAngle;
+        dampersDirty = true;
+      } else if (k.value !== goal) {
         // 按下快、回弹稍慢,接近真琴键的手感
         const rate = goal > k.value ? 55 : 22;
         k.value += (goal - k.value) * Math.min(1, dt * rate);
@@ -905,6 +912,7 @@ export function createGrandPiano({ renderer } = {}) {
     // 同音反复:先让琴键弹起一点再按下,看得出"再敲一次"
     if (k.count > 0) k.value = Math.min(k.value, 0.45);
     k.count++;
+    k.hits++;
   }
   function release(midi) {
     const k = keys.get(midi);
@@ -935,6 +943,12 @@ export function createGrandPiano({ renderer } = {}) {
 
   return {
     group, keys, keyMeshes, desk, fallboard, update, press, release, releaseAll, setSustain, setGlow, setGlowScale, keyTopWorld,
+    setKeyMotion(data) {
+      motion = data;
+    },
+    get glowing() {
+      return glowEnabled;
+    },
     deskPaperAnchor: { y: 0.02, z: 0.004 }, // 谱纸放在谱架托条上方
   };
 }

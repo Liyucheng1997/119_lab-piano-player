@@ -8,10 +8,10 @@ const zlib = require("node:zlib");
 const MIME = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
   ".musicxml": "application/vnd.recordare.musicxml+xml; charset=utf-8", ".xml": "application/xml; charset=utf-8", ".mxl": "application/vnd.recordare.musicxml", ".mxl_": "application/vnd.recordare.musicxml",
-  ".mp3": "audio/mpeg", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".md": "text/plain; charset=utf-8",
+  ".mp3": "audio/mpeg", ".mid": "audio/midi", ".bin": "application/octet-stream", ".svg": "image/svg+xml", ".webp": "image/webp", ".ico": "image/x-icon", ".md": "text/plain; charset=utf-8",
 };
 const COMPRESS = new Set([".html", ".css", ".js", ".json", ".musicxml", ".xml", ".svg"]);
-const LONG = new Set([".mp3", ".mxl", ".mxl_", ".gp"]); // 内容不会变的素材,放心长缓存
+const LONG = new Set([".mp3", ".mxl", ".mxl_", ".gp", ".mid", ".webp", ".bin"]); // 内容不会变的素材,放心长缓存
 
 // 页面里存着用户自己的 Claude 密钥:只允许运行已知来源的脚本,只允许连已知的地址
 const policyFor = (html) => {

@@ -349,9 +349,147 @@ function createPreview(xmlText, maxMeasures) {
   };
 }
 
+// ---------- MIDI ----------
+// 只有演奏数据、没有谱面的曲子:得到与 parseNotes 相同的结构,每个音另带真实力度 vel(0..1)
+function parseMidi(arrayBuffer) {
+  const buf = new Uint8Array(arrayBuffer);
+  let p = 0;
+  const need = (n) => {
+    if (p + n > buf.length) throw new Error("MIDI 文件不完整");
+  };
+  const u32 = () => (need(4), ((buf[p++] << 24) | (buf[p++] << 16) | (buf[p++] << 8) | buf[p++]) >>> 0);
+  const u16 = () => (need(2), (buf[p++] << 8) | buf[p++]);
+  const vlq = () => {
+    let v = 0, b;
+    do {
+      need(1);
+      b = buf[p++];
+      v = (v << 7) | (b & 0x7f);
+    } while (b & 0x80);
+    return v;
+  };
+  if (u32() !== 0x4d546864) throw new Error("这不是 MIDI 文件");
+  const head = u32(), body = p;
+  u16();
+  const count = u16(), division = u16();
+  if (!division || division & 0x8000) throw new Error("不支持这种 MIDI 时间格式");
+  p = body + head;
+  const raw = [], tempos = [], times = [], keysigs = [], pedalMarks = [], names = [];
+  let lastTick = 0;
+  for (let track = 0; track < count && p < buf.length; track++) {
+    const tag = u32(), length = u32(), end = p + length;
+    if (tag !== 0x4d54726b) {
+      p = end;
+      continue;
+    }
+    let tick = 0, status = 0;
+    const open = new Map();
+    while (p < Math.min(end, buf.length)) {
+      tick += vlq();
+      if (buf[p] & 0x80) status = buf[p++];
+      if (status === 0xff || status === 0xf0 || status === 0xf7) {
+        const type = status === 0xff ? buf[p++] : -1, length = vlq(), d = buf.subarray(p, p + length);
+        p += length;
+        if (type === 0x51 && length >= 3) tempos.push({ q: tick / division, bpm: 6e7 / ((d[0] << 16) | (d[1] << 8) | d[2]) });
+        else if (type === 0x58 && length >= 2) times.push({ q: tick / division, beats: d[0] || 4, unit: 1 << d[1] });
+        else if (type === 0x59 && length >= 2) keysigs.push({ q: tick / division, fifths: d[0] > 127 ? d[0] - 256 : d[0], mode: d[1] ? "minor" : "major" });
+        else if (type === 0x03) names[track] = String.fromCharCode(...d);
+        continue;
+      }
+      const type = status & 0xf0, channel = status & 0x0f;
+      if (type === 0x90 || type === 0x80) {
+        const midi = buf[p++], vel = buf[p++], key = channel * 128 + midi;
+        if (channel === 9) continue; // 打击乐
+        const before = open.get(key);
+        if (before) {
+          before.endQ = tick / division;
+          open.delete(key);
+        }
+        if (type === 0x90 && vel > 0) {
+          const note = { midi, vel: vel / 127, track, startQ: tick / division, endQ: null };
+          open.set(key, note);
+          raw.push(note);
+        }
+      } else if (type === 0xb0) {
+        const controller = buf[p++], value = buf[p++];
+        if (controller === 64) pedalMarks.push({ q: tick / division, on: value >= 64 });
+      } else if (type === 0xa0 || type === 0xe0) p += 2;
+      else if (type === 0xc0 || type === 0xd0) p += 1;
+      else throw new Error("MIDI 数据损坏");
+      lastTick = Math.max(lastTick, tick);
+    }
+    open.forEach((n) => (n.endQ = tick / division));
+    p = end;
+  }
+  if (!raw.length) throw new Error("这个 MIDI 里没有音符");
+
+  const tempoMap = buildTempoMap(tempos);
+  const first = Math.min(...raw.map((n) => quarterToSec(tempoMap, n.startQ)));
+  const skip = Math.max(0, first - 0.3); // 去掉文件开头的空白
+  tempoMap.forEach((t) => (t.sec -= skip));
+  const toSec = (q) => Math.max(0, quarterToSec(tempoMap, q));
+
+  // 左右手:先看轨道名,再看两条轨道谁高谁低,都没有就按中央 C 分
+  const pitch = new Map();
+  raw.forEach((n) => {
+    const s = pitch.get(n.track) || [0, 0];
+    pitch.set(n.track, [s[0] + n.midi, s[1] + 1]);
+  });
+  const order = [...pitch].sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).map(([t]) => t);
+  const staffOf = (n) => {
+    const name = names[n.track] || "";
+    if (/left|links/i.test(name)) return 2;
+    if (/right|rechts/i.test(name)) return 1;
+    if (order.length === 2) return n.track === order[0] ? 2 : 1;
+    return n.midi < 60 ? 2 : 1;
+  };
+  keysigs.sort((a, b) => a.q - b.q);
+  const FLAT = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+  const flats = (keysigs[0]?.fifths || 0) < 0;
+  const round = (v) => Math.round(v * 1000) / 1000;
+  const notes = raw.map((n) => {
+    const start = toSec(n.startQ), name = midiName(n.midi);
+    return {
+      midi: n.midi, name, spell: flats ? FLAT[n.midi % 12] + (Math.floor(n.midi / 12) - 1) : name,
+      q: round(n.startQ), dq: round(n.endQ - n.startQ), start, duration: Math.max(0.03, toSec(n.endQ) - start), part: 0, staff: staffOf(n), vel: n.vel,
+    };
+  }).sort((a, b) => a.start - b.start);
+
+  // 小节
+  times.sort((a, b) => a.q - b.q);
+  if (!times.length || times[0].q > 0) times.unshift({ q: 0, beats: 4, unit: 4 });
+  const endQ = Math.max(...raw.map((n) => n.endQ)), measureQ = [], marks = [];
+  for (let q = 0, i = 0; q < endQ - 1e-6 && measureQ.length < 5000; ) {
+    while (i + 1 < times.length && times[i + 1].q <= q + 1e-6) i++;
+    const mark = {};
+    if (!measureQ.length || times[i].q === q) mark.time = `${times[i].beats}/${times[i].unit}`;
+    const key = keysigs.find((k) => Math.abs(k.q - q) < 1e-6);
+    if (key) Object.assign(mark, { fifths: key.fifths, mode: key.mode });
+    measureQ.push(q);
+    marks.push(mark);
+    const next = q + (times[i].beats * 4) / times[i].unit;
+    q = i + 1 < times.length && times[i + 1].q > q + 1e-6 ? Math.min(next, times[i + 1].q) : next;
+  }
+  const pedals = [];
+  let down = null;
+  pedalMarks.sort((a, b) => a.q - b.q).forEach((m) => {
+    const t = toSec(m.q);
+    if (m.on && down === null) down = t;
+    else if (!m.on && down !== null) {
+      if (t > down) pedals.push({ start: down, end: t });
+      down = null;
+    }
+  });
+  return {
+    notes, totalDuration: notes.reduce((max, n) => Math.max(max, n.start + n.duration), 0),
+    tempo: tempoMap[0].bpm, tempoMap, pedals, measures: measureQ.map(toSec), measureQ, marks,
+  };
+}
+
 self.onmessage = ({ data }) => {
-  const { id, xmlText, mxlBuffer, previewMeasureLimit } = data;
+  const { id, xmlText, mxlBuffer, midiBuffer, previewMeasureLimit } = data;
   try {
+    if (midiBuffer) return self.postMessage({ id, ok: true, fullXmlText: "", parsed: parseMidi(midiBuffer) });
     const fullXmlText = mxlBuffer ? decodeMxl(mxlBuffer) : xmlText;
     if (!fullXmlText) throw new Error("未读取到 MusicXML 内容");
     const parsed = parseNotes(fullXmlText);

@@ -82,6 +82,13 @@ export function createPaperScore(hall) {
         return false;
       }
     },
+    /** 没有谱面的曲子:纸上写曲名和几句话 */
+    cover(meta) {
+      token++;
+      steps = [];
+      index = -1;
+      hall.setScore(meta);
+    },
     blank() {
       token++;
       steps = [];

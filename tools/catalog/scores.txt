@@ -1,0 +1,77 @@
+# 带谱面的曲目。musetrainer 文件名(不含扩展名)|中文名|作曲家|感觉|体裁|一句听感
+J._S._Bach_-_Air_on_the_G_String_Piano_arrangement|G弦上的咏叹调|巴赫|静|改编曲|时间慢下来，呼吸也跟着慢下来
+Arabesque_L._66_No._1_in_E_Major|第一号阿拉伯风格曲|德彪西|梦亮|小品|水纹一圈圈漾开，清透舒服
+Ave_Maria_D839_-_Schubert_-_Solo_Piano_Arrg.|圣母颂|舒伯特|静念|改编曲|低声的祈祷，适合安静的晚上
+Bach_Minuet_in_G_Major_BWV_Anh._114|G大调小步舞曲|佩措尔德|亮舞|舞曲|人人都会哼的那首小步舞曲
+Bach_Toccata_and_Fugue_in_D_Minor_Piano_solo|d小调托卡塔与赋格|巴赫|燃画|前奏与赋格|古堡、闪电、管风琴，开头就是名场面
+Chopin_-_Ballade_no._1_in_G_minor_Op._23|g小调第一叙事曲|肖邦|燃念|叙事曲|一个故事讲到最后，情绪全部决堤
+Beethoven_Symphony_No._5_1st_movement_Piano_solo|命运交响曲 第一乐章|贝多芬|燃|改编曲|噔噔噔噔——命运在敲门
+Bella_Ciao_-_La_Casa_de_Papel|啊，朋友再见（纸钞屋版）|意大利民歌|燃念|民歌|越唱越倔强的告别
+Bella_Ciao|啊，朋友再见|意大利民歌|燃念|民歌|游击队员的歌，简单有力
+Canon_in_D|D大调卡农|帕赫贝尔|静念|改编曲|八个和弦循环，越听越暖
+Canon_in_D_3|D大调卡农（另一版）|帕赫贝尔|静念|改编曲|同一段卡农的另一种织法
+Canon_in_D_easy|D大调卡农（简易版）|帕赫贝尔|静念|改编曲|音少一些，更干净
+Carol_of_the_Bells|钟声颂歌|列昂托维奇|燃画|节日|四个音不断重复，雪夜的钟越敲越急
+Carol_of_the_Bells_easy_piano|钟声颂歌（简易版）|列昂托维奇|画|节日|圣诞夜的小铃铛
+Chopin_-_Nocturne_Op._9_No._1|降b小调夜曲 Op.9 No.1|肖邦|念沉|夜曲|比第二首更暗、更私密
+Clair_de_Lune__Debussy|月光|德彪西|梦静|组曲|月光落在水面，几乎不敢出声
+Clair_de_lune_-_Claude_Debussy|月光（另一版）|德彪西|梦静|组曲|同一首《月光》的另一份谱
+Dance_of_the_sugar_plum_fairy|糖果仙子之舞|柴可夫斯基|梦画|改编曲|亮晶晶的魔法，踮着脚走
+DANSE_VILLAGEOISE_Beethoven|乡村舞曲|贝多芬|舞亮|舞曲|朴实的乡下舞步
+Erik_Satie_-_Gymnopedie_No.1|吉姆诺佩蒂 第1号|萨蒂|静梦|小品|空荡的房间，什么都不用想
+Flight_of_the_Bumblebee|野蜂飞舞|里姆斯基-科萨科夫|炫|改编曲|一只蜜蜂横冲直撞，一分钟不落地
+Fur_Elise_Easy_Piano|致爱丽丝（简易版）|贝多芬|念|小品|只取最熟悉的那一段
+Fur_Elise_-_Beethoven_-_for_beginner_piano|致爱丽丝（初学版）|贝多芬|念|小品|慢慢弹也好听
+Fur_Elise_fingered|致爱丽丝（带指法）|贝多芬|念|小品|谱上印了指法，适合跟着学
+Fur_Elise|致爱丽丝|贝多芬|念|小品|写给某个人，却从没寄出
+G_Minor_Bach|g小调巴赫|罗宁（改编自巴赫）|燃沉|改编曲|网上很红的那首，急促又忧伤
+G_Minor_Bach_Original|g小调巴赫（原版）|罗宁（改编自巴赫）|燃沉|改编曲|一口气往前奔的小调
+Gnossienne_No._1|玄秘曲第一号|萨蒂|梦沉|小品|没有小节线，像在迷宫里踱步
+Greensleeves_for_Piano_easy_and_beautiful|绿袖子|英国民歌|念|民歌|四百多年前的一封情书
+Gymnopdie_No._1__Satie|吉姆诺佩蒂 第1号（另一版）|萨蒂|静梦|小品|慢，空，刚刚好
+Happy_Birthday_To_You_Piano|生日快乐|希尔姐妹|亮|节日|给今天过生日的人
+Happy_Birthday_To_You_C_Major|生日快乐（C大调）|希尔姐妹|亮|节日|白键就能弹的版本
+Hungarian_Dance_No_5_in_G_Minor|匈牙利舞曲第5号|勃拉姆斯|舞燃|舞曲|忽快忽慢，拽着人跳
+Hungarian_Sonata|匈牙利奏鸣曲|理查德·克莱德曼曲目|燃念|轻音乐|九十年代客厅里的那种澎湃
+La_Campanella_-_Grandes_Etudes_de_Paganini_No._3_-_Franz_Liszt|钟（帕格尼尼大练习曲第3首）|李斯特|炫|练习曲|高处的小铃铛，手指在空中飞
+Lacrimosa_-_Requiem|落泪之日（安魂曲）|莫扎特|沉|改编曲|莫扎特没能写完的眼泪
+Liebestraum_No._3_in_A_Major|爱之梦第3号|李斯特|念梦|夜曲|爱吧，能爱多久就爱多久
+Maple_Leaf_Rag_Scott_Joplin|枫叶拉格|乔普林|舞亮|拉格泰姆|老式酒吧里的切分音，脚会跟着动
+Mariage_dAmour|梦中的婚礼|塞内维尔|念|轻音乐|一代人学琴时最想弹的曲子
+Chopin_-_Spring_Waltz|梦中的婚礼（另一版）|塞内维尔|念|轻音乐|网上常被错标成肖邦《春之圆舞曲》
+Minuet_in_G_Major_Bach|G大调小步舞曲（另一版）|佩措尔德|亮舞|舞曲|端正又可爱
+moonlight_sonata_3rd_movement|月光奏鸣曲 第三乐章（另一版）|贝多芬|燃炫|奏鸣曲|月光突然变成暴风雨
+Mozart_-_Piano_Sonata_No._16_-_Allegro|C大调奏鸣曲 K.545 第一乐章|莫扎特|亮|奏鸣曲|干净明亮，听了就想收拾房间
+Nocturne_in_E-flat_Major_Op._9_No._2_Easy|降E大调夜曲 Op.9 No.2（简易版）|肖邦|念静|夜曲|保留旋律，织体更轻
+Chopin_-_Nocturne_Op_9_No_2_E_Flat_Major|降E大调夜曲 Op.9 No.2|肖邦|念静|夜曲|最有名的夜曲，像深夜里说的真心话
+Nocturne_in_C_sharp_Minor|升c小调夜曲（遗作）|肖邦|沉念|夜曲|《钢琴家》里那首，忧伤但不哭出来
+Nocturne_No._20_in_C_Minor|升c小调夜曲（遗作，另一版）|肖邦|沉念|夜曲|同一首遗作的另一份谱
+Ode_to_Joy_Easy_variation|欢乐颂（简易变奏）|贝多芬|亮|改编曲|一听就会跟着哼
+Passacaglia|帕萨卡利亚|亨德尔|燃念|变奏曲|一层层推高，停不下来的下行和弦
+Passacaglia2|帕萨卡利亚（另一版）|亨德尔|燃念|变奏曲|同一主题的另一种编配
+Piano_Sonata_No._11_K._331_3rd_Movement_Rondo_alla_Turca|土耳其进行曲|莫扎特|亮舞|奏鸣曲|小鼓一样的节奏，欢快得停不下来
+Prelude_I_in_C_major_BWV_846_-_Well_Tempered_Clavier_First_Book|C大调前奏曲 BWV 846|巴赫|静|前奏与赋格|只有分解和弦，却把心洗干净了
+Prelude_No._2_BWV_847_in_C_Minor|c小调前奏曲 BWV 847|巴赫|燃|前奏与赋格|机器一样精密的疾走
+Prlude_No._4_in_E_Minor_Op._28_-_Frdric_Chopin|e小调前奏曲 Op.28 No.4|肖邦|沉|前奏曲|和弦一点点往下沉，像叹气
+Prlude_Opus_28_No._4_in_E_Minor__Chopin|e小调前奏曲 Op.28 No.4（另一版）|肖邦|沉|前奏曲|两分钟的无能为力
+Sonata_No._16_1st_Movement_K._545|C大调奏鸣曲 K.545 第一乐章（另一版）|莫扎特|亮|奏鸣曲|初学者的奏鸣曲，大师也弹不腻
+Sonate_No._14_Moonlight_1st_Movement|月光奏鸣曲 第一乐章|贝多芬|静沉|奏鸣曲|湖面、夜色、一个人
+Sonate_No._14_Moonlight_3rd_Movement|月光奏鸣曲 第三乐章|贝多芬|燃炫|奏鸣曲|压抑很久之后的爆发
+Sonate_No._8_Pathetique_2nd_Movement|悲怆奏鸣曲 第二乐章|贝多芬|静念|奏鸣曲|最温柔的贝多芬，难过时听会被接住
+Schubert_Serenade_-_Standchen_-_By_Lizst|小夜曲（李斯特改编）|舒伯特|念|改编曲|夜里站在窗下轻轻唱
+Spring_Waltz_Mariage_dAmour_-_Chopin|梦中的婚礼（完整版）|塞内维尔|念|轻音乐|甜里带点苦的告白
+Swan_Lake|天鹅湖|柴可夫斯基|沉画|改编曲|湖面上的白影，命运般的旋律
+The_Entertainer_-_Scott_Joplin|演艺人|乔普林|亮舞|拉格泰姆|冰淇淋车的那段，心情自动变好
+The_Entertainer_-_Scott_Joplin_-_1902|演艺人（1902年版）|乔普林|亮舞|拉格泰姆|更接近原谱的拉格泰姆
+12_Variations_of_Twinkle_Twinkle_Little_Star|小星星变奏曲|莫扎特|亮|变奏曲|一首儿歌，变出十二种花样
+WA_Mozart_Marche_Turque_Turkish_March_fingered|土耳其进行曲（带指法）|莫扎特|亮舞|奏鸣曲|谱上印了指法，适合跟着学
+Waltz_in_A_MinorChopin|a小调圆舞曲（遗作）|肖邦|念舞|圆舞曲|一个人的舞步，淡淡的
+Waltz_of_the_Flowers|花之圆舞曲|柴可夫斯基|舞亮|圆舞曲|花瓣全都转起来
+Waltz_Opus_64_No._2_in_C_Minor|升c小调圆舞曲 Op.64 No.2|肖邦|舞念|圆舞曲|优雅地转身，忽然加速
+@samples/fur-elise.musicxml|致爱丽丝（入门版）|贝多芬|念|小品|第一次弹就能弹下来
+@samples/ode-to-joy.musicxml|欢乐颂|贝多芬|亮|改编曲|最简单的旋律，最大的快乐
+@samples/twinkle.musicxml|小星星|法国民歌|亮|民歌|给孩子弹的第一首
+@samples/happy-birthday.musicxml|生日快乐（入门版）|希尔姐妹|亮|节日|一分钟学会，马上用得上
+@samples/jingle-bells.musicxml|铃儿响叮当|皮尔庞特|亮|节日|雪橇、铃铛、红围巾
+@imagined/moonlight-4.musicxml|月光奏鸣曲 想象中的第四乐章|Claude（仿贝多芬）|燃沉|奏鸣曲|AI 接着第三乐章往下写，贝多芬没有写过它
+@imagined/etude-25-13.musicxml|练习曲 Op.25 想象中的第13首|Claude（仿肖邦）|炫梦|练习曲|AI 想象的第十三首，肖邦没有写过它

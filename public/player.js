@@ -20,6 +20,10 @@ function velocitiesOf(notes) {
       if (k === top) v += 0.16;
       if (notes[k].midi < 48) v -= 0.05;
       v += (Math.random() - 0.5) * 0.05;
+      if (notes[k].vel) { // 演奏数据自带力度
+        vel[k] = 0.16 + 0.8 * notes[k].vel;
+        continue;
+      }
       const dyn = notes[k].dyn || 1;
       vel[k] = Math.max(0.28 * Math.min(1, dyn), Math.min(0.96, v * dyn));
     }
@@ -49,10 +53,11 @@ function soundLengths({ notes, pedals }) {
   return dur;
 }
 
-export function createPlayer(keyboard, { onState = () => {}, onEnd = () => {} } = {}) {
+export function createPlayer(keyboard, { onState = () => {}, onEnd = () => {}, leadIn = () => 0 } = {}) {
   const transport = Tone.Transport;
-  let score = null; // { parsed, velocities, sounds, release }
+  let score = null; // { parsed, velocities, sounds, plan }
   let rate = 1;
+  let lead = 0; // 从头播放时,第一个音之前空出的时间(秒,实际时间)
   let pedalHeld = false;
 
   const reverb = new Tone.Reverb({ decay: 2.6, preDelay: 0.022, wet: 0.28 });
@@ -74,10 +79,11 @@ export function createPlayer(keyboard, { onState = () => {}, onEnd = () => {} } 
   }
 
   function schedule() {
-    const { parsed, velocities, sounds, release } = score;
+    const { parsed, velocities, sounds, plan } = score;
     parsed.notes.forEach((n, i) => {
       const sound = Math.max(0.05, sounds[i] / rate);
-      const held = Math.max(0.05, Math.min(n.duration, release ? release[i] - n.start : Infinity) / rate);
+      const start = plan ? plan.start[i] : n.start;
+      const held = Math.max(0.05, Math.min(n.duration, plan ? plan.release[i] - start : Infinity) / rate);
       transport.schedule((time) => {
         sampler.triggerAttackRelease(n.name, sound, time, velocities[i]);
         Tone.Draw.schedule(() => {
@@ -85,19 +91,19 @@ export function createPlayer(keyboard, { onState = () => {}, onEnd = () => {} } 
           keyboard.flashLabel(n.midi);
         }, time);
         Tone.Draw.schedule(() => keyboard.highlight(n.midi, false), time + held);
-      }, n.start / rate);
+      }, lead + start / rate);
     });
     if (keyboard.setSustain) {
       (parsed.pedals || []).forEach((p) => {
         [[p.start, true], [Math.max(p.start + 0.05, p.end - 0.04), false]].forEach(([t, on]) =>
-          transport.schedule((time) => Tone.Draw.schedule(() => keyboard.setSustain(on), time), t / rate)
+          transport.schedule((time) => Tone.Draw.schedule(() => keyboard.setSustain(on), time), lead + t / rate)
         );
       });
     }
     transport.schedule((time) => Tone.Draw.schedule(() => {
       api.stop();
       onEnd();
-    }, time), parsed.totalDuration / rate + 1.2);
+    }, time), lead + parsed.totalDuration / rate + 1.2);
   }
 
   const held = new Set(), sustained = new Set();
@@ -116,14 +122,16 @@ export function createPlayer(keyboard, { onState = () => {}, onEnd = () => {} } 
       return rate;
     },
     /** 此刻听到的位置(秒,原速)。Transport.seconds 含约 0.1 s 的调度提前量,这里取扬声器此刻的时间 */
-    time() {
+    time: () => Math.max(0, api.clock()),
+    /** 同上,但第一个音响起之前是负数,给画面倒数用 */
+    clock() {
       if (transport.state === "stopped") return 0;
-      return Math.max(0, transport.state === "started" ? transport.getSecondsAtTime(Tone.immediate()) : transport.seconds) * rate;
+      return (Math.max(0, transport.state === "started" ? transport.getSecondsAtTime(Tone.immediate()) : transport.seconds) - lead) * rate;
     },
-    /** release:双手计划里每个音手指离键的时刻(没有手时为 null) */
-    load(parsed, release) {
+    /** plan:双手计划,给出每个音实际击键和离键的时刻(没有手时为 null) */
+    load(parsed, plan) {
       clear();
-      score = { parsed, release, velocities: velocitiesOf(parsed.notes), sounds: soundLengths(parsed) };
+      score = { parsed, plan, velocities: velocitiesOf(parsed.notes), sounds: soundLengths(parsed) };
       onState("stopped");
     },
     async play(from = null) {
@@ -132,8 +140,10 @@ export function createPlayer(keyboard, { onState = () => {}, onEnd = () => {} } 
       if (from === null && transport.state === "paused") transport.start();
       else {
         clear();
+        const at = Math.max(0, Math.min(from || 0, score.parsed.totalDuration - 0.05));
+        lead = at < 0.05 ? leadIn() : 0;
         schedule();
-        transport.start(undefined, Math.max(0, Math.min(from || 0, score.parsed.totalDuration - 0.05)) / rate);
+        transport.start(undefined, lead ? 0 : at / rate);
       }
       onState("started");
     },

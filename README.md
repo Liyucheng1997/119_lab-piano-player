@@ -14,7 +14,7 @@
 - **乐谱柜**：69 首钢琴名曲、502 首流行旋律、入门小曲，也可以上传 `.musicxml` / `.mxl`。
 - **自己弹**：点 3D 琴键或用电脑键盘弹，演奏者的手会跟过去按。
 
-播放时：空格暂停，点谱纸上的音符从那里开始，点进度条跳转，Esc 回到谱纸。镜头按钮轮换五个机位；鼠标静止 3.5 秒，界面全部退场，只留赏析。
+播放时：空格暂停，点谱纸上的音符从那里开始，点进度条跳转，Esc 回到谱纸。镜头按钮轮换六个机位，默认是「音符落下」：接下来几秒的音符化作金箔光条落向琴键，触键时亮起灯花、扬起金粉（自己弹时，弹出的音会从琴键升上去）；鼠标静止 3.5 秒，界面全部退场，只留赏析。
 
 ## Claude 密钥
 
@@ -59,14 +59,14 @@ public/
   ai/compose.js                   # 作曲：提示词、逐小节校验、请模型改错、就地修补
   ai/guide.js                     # 赏析：整份乐谱转文字、提示词、校正
   musicxml-worker.js              # 解析 .mxl / MusicXML：速度表、强弱、踏板、调号、和弦
-  hall/                           # 3D：大厅、钢琴、谱纸、双手、指法、机位、漆面倒影
+  hall/                           # 3D：大厅、钢琴、谱纸、双手、指法、机位、漆面倒影、音符落下
   originals/                      # 三首示范曲，由 tools/generate_originals.js 从 tools/originals/ 生成
   guitar.html, guitar.js, guitar3d/  # 古典吉他厅
 server.js, server/                # 静态文件与安全策略、账号、记录接口、站长工具
 deploy/                           # nginx、systemd、部署脚本
 ```
 
-**双手**：以 WebXR 通用手模（`@webxr-input-profiles/assets`，MIT）为骨架，在浏览器里细分并雕出骨节、筋腱、静脉和指甲。`fingering.js` 用集束搜索给每个音选手指，`pianist-hands.js` 用逐指 IK 让指腹落在琴键上。姿态是演奏时间的函数，暂停、跳转、变速都不会错位。
+**双手**：动作引擎和指法来自 [OpenPiano](https://github.com/qiao/openpiano) 与 [3d-synthesia](https://github.com/AabhasK/3d-synthesia)（MIT），手模是 Blender Studio 的 Hand - Realistic（CC0），按这架琴的尺寸重新标定后打包在 `public/vendor/pianist/`（`node tools/build_pianist.mjs <openpiano> <3d-synthesia>`）。引擎先算手腕走向，再让手指在关节活动范围内够到琴键，所以手型不会变形。3d-synthesia 里用 FürElise 数据训练的动作权重只许非商用，这里没有用。姿态是演奏时间的函数，暂停、跳转、变速都不会错位。
 
 **AI 作曲**：模型用记谱语言逐小节写双手；本地校验每一行的时值、音高和音域，错得多就把错处列出来请它改，剩下的零星问题就地修补，保证交出来的谱子一定能排版、能弹。
 
@@ -114,6 +114,8 @@ E:\音乐收藏库\04_乐器音乐\钢琴曲乐谱\library
 python tools/import_openewld.py "E:\音乐收藏库\04_乐器音乐\钢琴曲乐谱\OpenEWLD" --public-root public
 python tools/import_musetrainer.py "E:\音乐收藏库\04_乐器音乐\钢琴曲乐谱\library" --public-root public
 ```
+
+钢琴名曲的编目（中文名、感觉、作曲家、风格、体裁、快慢、一句听感）写在 `tools/catalog/*.txt`，改完运行 `node tools/build_library.mjs` 生成 `public/library/manifest.json`。其中 `public/classics/` 的 321 首是 Bernd Krueger 制作的演奏数据（[piano-midi.de](http://www.piano-midi.de)，CC BY-SA 3.0 DE，文件未改动，没有谱面），`public/imagined/` 的两首是 Claude 写的仿作（MIT）。
 
 导入结果会分别写入 `public/openewld/manifest.json` 和 `public/musetrainer/manifest.json`,网页启动后会自动读取这些清单。OpenEWLD 的原始 SQLite 数据库也保留在 `public/openewld/OpenEWLD.db`,但浏览器播放使用的是静态 JSON 清单和 `.mxl` 文件。
 

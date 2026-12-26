@@ -1,0 +1,37 @@
+Classical Piano MIDI Page — License and Attribution Notice
+
+Collection: Classical Piano MIDI Page (332 classical piano MIDI sequences)
+Author / Copyright Holder: Bernd Krueger
+Original Source: http://www.piano-midi.de
+License: Creative Commons Attribution-ShareAlike 3.0 Germany (CC BY-SA 3.0 DE)
+License URL: https://creativecommons.org/licenses/by-sa/3.0/de/deed.en
+License Statement: http://www.piano-midi.de/copy.htm
+
+Summary of Terms (CC BY-SA 3.0 DE)
+- Share: Copy and redistribute the material in any medium or format for any
+  purpose, even commercially.
+- Adapt: Remix, transform, and build upon the material for any purpose, even
+  commercially.
+- Attribution (BY): Give appropriate credit to Bernd Krueger
+  (http://www.piano-midi.de), provide a link to the license, and indicate if
+  changes were made.
+- ShareAlike (SA): If you remix, transform, or build upon the material, you
+  must distribute your contributions under the same license as the original.
+
+Underlying Compositions
+All 25 classical composers represented in public/music/classics/ died in or
+before 1943 (Isaac Albéniz 1909, Johann Sebastian Bach 1750, Mily Balakirev
+1910, Ludwig van Beethoven 1827, Alexander Borodin 1887, Johannes Brahms 1897,
+Friedrich Burgmüller 1874, Frédéric Chopin 1849, Muzio Clementi 1832, Claude
+Debussy 1918, Leopold Godowsky 1938, Enrique Granados 1916, Edvard Grieg 1907,
+Joseph Haydn 1809, Franz Liszt 1886, Felix Mendelssohn 1847, Moritz Moszkowski
+1925, Wolfgang Amadeus Mozart 1791, Modest Mussorgsky 1881, Sergei Rachmaninoff
+1943, Maurice Ravel 1937, Franz Schubert 1828, Robert Schumann 1856, Christian
+Sinding 1941, Pyotr Ilyich Tchaikovsky 1893). Their musical compositions are
+in the public domain worldwide.
+
+Archive Provenance
+The 332 unmodified MIDI files (preserving Bernd Krueger's original embedded
+copyright and edition metadata headers) were fetched from the verbatim archive
+https://github.com/cheriell/ClassicalPianoMIDI-dataset and catalogued with
+per-file license entries in public/music/classics/LICENSES.tsv.

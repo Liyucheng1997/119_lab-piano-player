@@ -151,7 +151,7 @@ function initConcertHall() {
     },
     clearAll() {
       piano.releaseAll();
-      if (immersive.hands) immersive.hands.releaseAll();
+      immersive.releaseAll();
     },
     flashLabel,
     setShowLabels: stage.setShowLabels,

@@ -1,3 +1,7 @@
 # 在服务器上运行的脚本必须是 LF 换行
 *.sh text eol=lf
 deploy/* text eol=lf
+# 素材一律按二进制存,换行转换会弄坏它们
+*.mid binary
+*.bin binary
+*.webp binary

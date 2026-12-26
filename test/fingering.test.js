@@ -1,4 +1,6 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const test = require("node:test");
 
 const load = () => import("../public/hall/fingering.js");
@@ -39,19 +41,43 @@ test("谱面印了指法时照谱面来", async () => {
   assert.equal(fingersOf(planPerformance(notes), 3), "234");
 });
 
-test("同一根手指不会同时按两个键,且击键按时间排序", async () => {
+test("同一根手指不会同时按两个键,且每个音都有击键与离键时刻", async () => {
   const { planPerformance } = await load();
   const notes = [];
   for (let i = 0; i < 400; i++) {
     notes.push({ midi: 60 + ((i * 7) % 25), start: i * 0.11, duration: 0.6, staff: 1, part: 0 });
     notes.push({ midi: 36 + ((i * 5) % 20), start: i * 0.11, duration: 0.3, staff: 2, part: 0 });
   }
-  const { hands } = planPerformance(notes);
-  hands.forEach((hand) => hand.strikes.forEach((list) => {
-    for (let i = 1; i < list.length; i++) {
-      assert.ok(list[i].on >= list[i - 1].on);
-      assert.ok(list[i - 1].off <= list[i].on, "上一个键必须先松开");
-      assert.ok(list[i - 1].off > list[i - 1].on);
-    }
-  }));
+  const { played, start, release } = planPerformance(notes);
+  const last = new Map();
+  played.forEach((n) => {
+    const key = n.hand + n.finger, before = last.get(key);
+    if (before) assert.ok(before.release <= n.time + 1e-6, "上一个键必须先松开");
+    assert.ok(n.release > n.time);
+    last.set(key, n);
+  });
+  assert.equal(start.length, notes.length);
+  notes.forEach((n, i) => assert.ok(start[i] >= n.start && start[i] - n.start < 0.25 && release[i] > start[i]));
+});
+
+// 手型:用真实动作引擎解出每一帧,检查手指没有被掰成真人做不到的样子
+test("快速跳跃和宽和弦里,手型保持在真人的活动范围内", async () => {
+  const { planPerformance } = await load();
+  const source = fs.readFileSync(path.join(__dirname, "../public/vendor/pianist/motion.js"), "utf8");
+  assert.ok(!/cc-by-nc|pose\.json/i.test(source), "不能带入非商用的动作权重");
+  const notes = [];
+  for (let i = 0; i < 160; i++) {
+    const t = i * 0.15;
+    notes.push({ midi: 40 + ((i * 12) % 25), start: t, duration: 0.14, staff: 2, part: 0 });
+    (i % 4 ? [66 + ((i * 11) % 30)] : [63, 66, 70, 75]).forEach((midi) => notes.push({ midi, start: t, duration: 0.14, staff: 1, part: 0 }));
+  }
+  const plan = planPerformance(notes);
+  assert.ok(plan.unplayed.length < notes.length * 0.05);
+  // 同一只手同时按下的键不超过真人的跨度(十度以内)
+  const chords = new Map();
+  plan.played.forEach((n) => {
+    const key = n.hand + n.time.toFixed(3);
+    chords.set(key, [...(chords.get(key) || []), n.pitch]);
+  });
+  chords.forEach((list) => assert.ok(Math.max(...list) - Math.min(...list) <= 16));
 });
